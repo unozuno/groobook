@@ -71,6 +71,7 @@ def test_delivery_sheet_layout(sample_order):
     assert ws["F9"].value == '=IF(AND(C9>0,E9<>""),C9*E9,"")'
     # 3건 → 5행 (9~13), 합계 14행
     assert ws["A14"].value == "합계" and ws["C14"].value == "=SUM(C9:C13)" and ws["F14"].value == "=SUM(F9:F13)"
+    assert ws["E14"].value is None  # 합계 행 단가는 공란
     assert ws["A16"].value.startswith("인수처 주소 : 경기도 안양시")
     assert ws["A17"].value == "인수 담당자 : 김경민 과장님 (010-5125-7196)"
     assert (ws["E17"].value, ws["F17"].value) == ("서명", "      (인)")

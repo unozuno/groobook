@@ -293,7 +293,8 @@ def write_delivery_sheet(ws, order: Order, note: DeliveryNote) -> None:
     _set(ws, t, DCOL_NAME, None, border=BOX)
     _set(ws, t, DCOL_QTY, f"=SUM(C{first}:C{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
     _set(ws, t, DCOL_PAGES, f"=SUM(D{first}:D{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
-    _set(ws, t, DCOL_PRICE, f"=SUM(E{first}:E{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
+    # 단가는 합산하지 않는다(공란)
+    _set(ws, t, DCOL_PRICE, None, align=RIGHT, border=BOX, fmt=NUM_FMT)
     _set(ws, t, DCOL_AMOUNT, f"=SUM(F{first}:F{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
 
     _outline_medium(ws, 7, DCOL_NO, t, DCOL_AMOUNT)
