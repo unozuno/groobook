@@ -4,7 +4,7 @@
               1번 시트 '견적서' 에 그 시트를 가리키는 품목 줄 한 줄을 추가(빈 줄이 없으면 줄 삽입)
 2. 마케팅팀 : {연}년 {월}월 소모품 제작내역_Marketing팀.xlsx 의 '소모품출고내역' 에서 학원 구역 아래 빈 행에 품목 입력
 
-- 연·월·시트명 MMDD 는 모두 납품서의 납품일(발주서 납기일자) 기준이다.
+- 반영할 파일을 찾는 연·월은 접수일자 기준, 시트명 MMDD·견적서 비고·마케팅 일자는 납품일(발주서 납기일자) 기준이다.
 - dry_run=True 이면 파일을 전혀 바꾸지 않고 "무엇을 할지"만 돌려준다 (잠금 여부도 확인).
 - 파일이나 학원 구역이 없으면 새로 만들지 않고 건너뛴다. 같은 시트·같은 행이 이미 있으면 건너뛴다.
 - 수정은 workbook_io.safe_save 를 통해서만 한다 (백업, 검증, 원본 보호).
@@ -68,9 +68,9 @@ def invoice_sheet_name(order: Order, note: DeliveryNote, due: date) -> str:
 
 # ───────── 청구서 ─────────
 
-def _reflect_invoice(order: Order, desktop: Path, due: date, dry_run: bool, out: ReflectResult) -> None:
+def _reflect_invoice(order: Order, desktop: Path, due: date, received: date, dry_run: bool, out: ReflectResult) -> None:
     for note in order.deliveries:
-        found = dp.find_invoice_file(desktop, due, note.campus)
+        found = dp.find_invoice_file(desktop, received, note.campus)
         if found.path is None:
             out.items.append(ReflectItem(INVOICE, note.campus, "skip",
                                          "청구서 파일을 찾지 못해 건너뜁니다.", str(found.expected)))
@@ -230,8 +230,8 @@ def _write_marketing_rows(ws, note: DeliveryNote, due: date, c0: int, start: int
     return written
 
 
-def _reflect_marketing(order: Order, desktop: Path, due: date, dry_run: bool, out: ReflectResult) -> None:
-    found = dp.find_marketing_file(desktop, due)
+def _reflect_marketing(order: Order, desktop: Path, due: date, received: date, dry_run: bool, out: ReflectResult) -> None:
+    found = dp.find_marketing_file(desktop, received)
     if found.path is None:
         for note in order.deliveries:
             out.items.append(ReflectItem(MARKETING, note.campus, "skip",
@@ -302,12 +302,15 @@ def reflect(order: Order, targets: dict, desktop_dir: str = "", dry_run: bool = 
     due = order.due_date
     if due is None:
         return fail_all("납품일(납기일자)이 비어 있어 반영할 파일을 정할 수 없습니다.")
+    received = order.received_date
+    if received is None:
+        return fail_all("접수일자가 비어 있어 반영할 파일(월)을 정할 수 없습니다.")
     info = dp.resolve_desktop(desktop_dir)
     if not info.exists:
         return fail_all("바탕화면 폴더를 찾을 수 없습니다. 이 기능은 파일이 있는 PC에서 서버를 실행할 때만 쓸 수 있습니다. "
                         "경로는 공통설정에서 지정할 수 있습니다.", str(info.path))
     if INVOICE in wanted:
-        _reflect_invoice(order, info.path, due, dry_run, out)
+        _reflect_invoice(order, info.path, due, received, dry_run, out)
     if MARKETING in wanted:
-        _reflect_marketing(order, info.path, due, dry_run, out)
+        _reflect_marketing(order, info.path, due, received, dry_run, out)
     return out

@@ -188,10 +188,24 @@ def test_estimate_formula_targets_delivery_total_row(make_order, desk):
 
 def test_second_sheet_uses_next_free_line_and_date_note_has_no_zero_padding(make_order, desk):
     run(order_for(make_order), desk, targets=("invoice",))
-    run(order_for(make_order, due_date="2026-12-03", items=[{"name": "다른 제품", "qty": "5", "unit_price": "10"}]),
+    run(order_for(make_order, received_date="2026-12-01", due_date="2026-12-03", items=[{"name": "다른 제품", "qty": "5", "unit_price": "10"}]),
         make_desktop(desk, month=12, invoice_campuses=("분당캠퍼스",), with_marketing=False), targets=("invoice",))
     ws = load_workbook(invoice_path(desk).parent.parent / "2026년 12월 매출청구서_소모품" / "2026년 12월 분당캠퍼스 청구서_소모품.xlsx")["견적서"]
     assert ws["N14"].value == "12/3" and ws["D14"].value == "다른 제품"
+
+
+def test_file_month_follows_received_date_not_due_date(make_order, desk):
+    # 접수 11월 · 납기 12월: 11월 파일에 반영하고, 시트명 MMDD·비고는 납기일자 기준
+    items = run(order_for(make_order, received_date="2026-11-28", due_date="2026-12-03"), desk, targets=("invoice",))
+    assert items[0].status == "done", items[0].message
+    wb = load_workbook(invoice_path(desk))
+    assert wb.sheetnames[-1].startswith("1203")
+    assert wb["견적서"]["N14"].value == "12/3"
+
+
+def test_missing_received_date_is_error(make_order, desk):
+    items = run(order_for(make_order, received_date=""), desk, targets=("invoice",))
+    assert items[0].status == "error" and "접수일자" in items[0].message
 
 
 def test_estimate_line_inserted_when_full(make_order, tmp_path):
