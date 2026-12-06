@@ -27,6 +27,7 @@ if not logger.handlers:
 
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 587
+SMTP_SSL_PORT = 465
 SMTP_TIMEOUT = 30
 
 FILENAME_PATTERN = re.compile(
@@ -123,32 +124,52 @@ class SmtpStepError(Exception):
     """어느 단계(연결/TLS/로그인/발송)에서 실패했는지 담은 예외."""
 
 
-def _connect(address: str, password: str) -> smtplib.SMTP:
-    """Gmail SMTP 연결(587 STARTTLS) + 로그인. 실패 시 단계가 드러나는 SmtpStepError."""
+def _connect_once(address: str, password: str, use_ssl: bool) -> smtplib.SMTP:
+    """한 가지 방식으로 연결+로그인. use_ssl=False: 587 STARTTLS, True: 465 SSL."""
+    port = SMTP_SSL_PORT if use_ssl else SMTP_PORT
     step = "연결"
     server = None
     try:
-        logger.info("SMTP 연결 시작 %s:%s (timeout=%ss, 계정=%s)", SMTP_HOST, SMTP_PORT, SMTP_TIMEOUT, _mask(address))
-        server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT)
+        logger.info("SMTP 연결 시작 %s:%s (%s, timeout=%ss, 계정=%s)", SMTP_HOST, port,
+                    "SSL" if use_ssl else "STARTTLS", SMTP_TIMEOUT, _mask(address))
+        if use_ssl:
+            server = smtplib.SMTP_SSL(SMTP_HOST, port, timeout=SMTP_TIMEOUT)
+        else:
+            server = smtplib.SMTP(SMTP_HOST, port, timeout=SMTP_TIMEOUT)
         if os.getenv("GROOBOOK_SMTP_DEBUG") == "1":
             server.set_debuglevel(1)
         step = "EHLO"
         server.ehlo()
-        step = "STARTTLS"
-        server.starttls()
-        server.ehlo()
+        if not use_ssl:
+            step = "STARTTLS"
+            server.starttls()
+            server.ehlo()
         step = "로그인"
         server.login(address, password)
-        logger.info("SMTP 연결·로그인 성공")
+        logger.info("SMTP 연결·로그인 성공 (포트 %s)", port)
         return server
     except Exception as e:
-        logger.error("SMTP %s 단계 실패: %s: %s\n%s", step, type(e).__name__, e, traceback.format_exc())
+        logger.error("SMTP %s 단계 실패(포트 %s): %s: %s\n%s", step, port, type(e).__name__, e, traceback.format_exc())
         if server is not None:
             try:
                 server.close()
             except Exception:
                 pass
-        raise SmtpStepError(f"메일 서버 {step} 단계 실패 ({type(e).__name__}: {e})") from e
+        raise SmtpStepError(f"메일 서버 {step} 단계 실패 (포트 {port}, {type(e).__name__}: {e})") from e
+
+
+def _connect(address: str, password: str) -> smtplib.SMTP:
+    """587(STARTTLS) 먼저, 연결 계열 오류(인증 오류 제외)면 465(SSL)로 자동 전환."""
+    try:
+        return _connect_once(address, password, use_ssl=False)
+    except SmtpStepError as first:
+        if isinstance(first.__cause__, smtplib.SMTPAuthenticationError):
+            raise
+        logger.warning("587 실패 — 465(SSL)로 다시 시도합니다.")
+        try:
+            return _connect_once(address, password, use_ssl=True)
+        except SmtpStepError as second:
+            raise SmtpStepError(f"{first} / {second}") from second
 
 
 def _build_message(gmail_address, recipient, year, month, campus, files, additional_msg):

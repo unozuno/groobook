@@ -37,3 +37,16 @@ def test_reconnects_once_on_disconnect(monkeypatch):
 
 def test_mask():
     assert es._mask("abcdef@gmail.com") == "ab***@gmail.com"
+
+
+def test_falls_back_to_ssl_port(monkeypatch):
+    calls = []
+
+    def fake_once(a, p, use_ssl):
+        calls.append(use_ssl)
+        if not use_ssl:
+            raise es.SmtpStepError("로그인 실패") from smtplib.SMTPServerDisconnected("closed")
+        return "server"
+
+    monkeypatch.setattr(es, "_connect_once", fake_once)
+    assert es._connect("a@gmail.com", "pw") == "server" and calls == [False, True]
