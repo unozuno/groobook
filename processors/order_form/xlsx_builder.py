@@ -37,6 +37,7 @@ MEMO_ALIGN = Alignment(horizontal="left", vertical="center", wrap_text=True)
 F12 = Font(size=12, bold=True)
 F14_RED = Font(size=14, bold=True, color="FF0000")
 F20 = Font(size=20, bold=True)
+F16 = Font(size=16, bold=True)
 TYPE_FILL = PatternFill("solid", fgColor="FCD582")   # 제작 종류 셀 배경 (R252 G213 B130)
 _DOUBLE = Side(style="double")
 F24 = Font(size=24, bold=True)
@@ -245,7 +246,7 @@ def write_delivery_sheet(ws, order: Order, note: DeliveryNote, include_job_no: b
     _set(ws, 3, 4, None, border=BOTTOM)
     # 발주서 I3 과 같은 작업번호를 F3 에 넣는다 (납품서 모드는 작업번호 입력 자체가 없음)
     if include_job_no and order.mode != "blank_delivery" and order.job_no:
-        _set(ws, 3, 6, _job_no_value(order.job_no), border=BOTTOM, fmt=TEXT_FMT)
+        _set(ws, 3, 6, _job_no_value(order.job_no), font=F16, border=BOTTOM, fmt=TEXT_FMT)
 
     ws.merge_cells("A5:B5")
     _set(ws, 5, 1, "수령자", border=BOX)

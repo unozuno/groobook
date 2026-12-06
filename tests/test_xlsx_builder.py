@@ -65,6 +65,7 @@ def test_delivery_sheet_layout(sample_order):
     ws = wb["납품서"]
     assert ws["A1"].value == "납   품   명   세   서"
     assert ws["C3"].value == datetime(2026, 11, 10) and ws["F3"].value == "2105"   # 납품서에도 발주서와 같은 작업번호
+    assert ws["F3"].font.size == 16                                                 # 납품서 작업번호 16pt
     assert ws["C5"].value == "평촌캠퍼스" and ws["F5"].value == "그루북"
     assert (ws["D8"].value, ws["E8"].value, ws["F8"].value) == ("페이지", "단가", "공급액")
     assert (ws["B9"].value, ws["C9"].value, ws["D9"].value, ws["E9"].value) == ("중2 영어 내신", 700, 2, 660)
