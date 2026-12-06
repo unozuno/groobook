@@ -113,7 +113,7 @@ def _reflect_invoice(order: Order, desktop: Path, due: date, received: date, dry
             snap = wio.snapshot(wb)
             orig_cache = wio.load_cached_numbers(path)
             ws = wb.create_sheet(sheet)
-            write_delivery_sheet(ws, order, note)
+            write_delivery_sheet(ws, order, note, include_job_no=False)
             expected = None
             if free is None:
                 row = es.insert_item_row(est, layout)

@@ -27,6 +27,7 @@ BOX = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 BOTTOM = Border(bottom=_THIN)
 SIDES = Border(left=_THIN, right=_THIN)
 NUM_FMT = '#,##0;-#,##0;;@'   # 0 은 공란으로 표시 (엑셀 회계 서식의 '-' 대신)
+TEXT_FMT = '@'
 DATE_FMT = '[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy'
 CENTER = Alignment(horizontal="center", vertical="center")
 LEFT = Alignment(horizontal="left", vertical="center")
@@ -78,7 +79,8 @@ def _page_setup(ws):
 
 
 def _job_no_value(job_no: str):
-    return int(job_no) if job_no.isdigit() else (job_no or None)
+    """작업번호는 항상 문자열로 둔다 (앞자리 0 보존 — 셀 서식도 '@')."""
+    return job_no or None
 
 
 def item_row_count(n_items: int) -> int:
@@ -139,7 +141,7 @@ def write_order_sheet(ws, order: Order) -> None:
     _set(ws, 3, 2, "납품학원")
     _set(ws, 3, 3, order.campus or None)
     ws.merge_cells("I3:J3")
-    _set(ws, 3, 9, _job_no_value(order.job_no), font=F20)
+    _set(ws, 3, 9, _job_no_value(order.job_no), font=F20, fmt=TEXT_FMT)
 
     s = order.spec
     _set(ws, 4, 2, "제본")
@@ -227,7 +229,8 @@ def write_order_sheet(ws, order: Order) -> None:
 
 # ───────── 납품서 ─────────
 
-def write_delivery_sheet(ws, order: Order, note: DeliveryNote) -> None:
+def write_delivery_sheet(ws, order: Order, note: DeliveryNote, include_job_no: bool = True) -> None:
+    """include_job_no=False 는 청구서 파일에 시트를 붙일 때(작업번호 없는 버전)."""
     for col, w in {"A": 5.8, "B": 36, "C": 17.1, "D": 17.1, "E": 17.1, "F": 17.1, "G": 9}.items():
         ws.column_dimensions[col].width = w
 
@@ -240,6 +243,9 @@ def write_delivery_sheet(ws, order: Order, note: DeliveryNote) -> None:
     ws.merge_cells("C3:D3")
     _set(ws, 3, 3, order.due_date, border=BOTTOM, fmt=DATE_FMT)
     _set(ws, 3, 4, None, border=BOTTOM)
+    # 발주서 I3 과 같은 작업번호를 F3 에 넣는다 (납품서 모드는 작업번호 입력 자체가 없음)
+    if include_job_no and order.mode != "blank_delivery" and order.job_no:
+        _set(ws, 3, 6, _job_no_value(order.job_no), border=BOTTOM, fmt=TEXT_FMT)
 
     ws.merge_cells("A5:B5")
     _set(ws, 5, 1, "수령자", border=BOX)
@@ -292,8 +298,8 @@ def write_delivery_sheet(ws, order: Order, note: DeliveryNote) -> None:
     _set(ws, t, DCOL_NO, "합계", border=BOX)
     _set(ws, t, DCOL_NAME, None, border=BOX)
     _set(ws, t, DCOL_QTY, f"=SUM(C{first}:C{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
-    _set(ws, t, DCOL_PAGES, f"=SUM(D{first}:D{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
-    # 단가는 합산하지 않는다(공란)
+    # 페이지·단가는 합산하지 않는다(공란)
+    _set(ws, t, DCOL_PAGES, None, align=RIGHT, border=BOX, fmt=NUM_FMT)
     _set(ws, t, DCOL_PRICE, None, align=RIGHT, border=BOX, fmt=NUM_FMT)
     _set(ws, t, DCOL_AMOUNT, f"=SUM(F{first}:F{last})", align=RIGHT, border=BOX, fmt=NUM_FMT)
 

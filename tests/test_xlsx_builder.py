@@ -5,6 +5,7 @@ import pytest
 from openpyxl import load_workbook
 
 from processors.order_form.verify import OrderVerifyError, verify_workbook
+from processors.order_form import xlsx_builder as xb
 from processors.order_form.xlsx_builder import build_workbook
 
 
@@ -23,7 +24,7 @@ def test_single_order_layout(sample_order):
     assert all(c.fill.fill_type is None for c in ws[1] if c.column not in (4, 5))
     assert all(c.fill.fill_type is None for row in ws.iter_rows(min_row=11, max_row=21, min_col=1, max_col=14) for c in row)
     assert ws["C2"].value == datetime(2026, 11, 8) and ws["F2"].value == datetime(2026, 11, 10)
-    assert ws["C3"].value == "평촌캠퍼스" and ws["I3"].value == 2105
+    assert ws["C3"].value == "평촌캠퍼스" and ws["I3"].value == "2105"
     assert (ws["C4"].value, ws["D4"].value) == ("무선제본", "좌철")
     assert (ws["C5"].value, ws["D5"].value, ws["E5"].value) == ("80g 미색모조", "양면 2도", "210*297")
     assert ws["C6"].value == "90g 청간지"
@@ -63,7 +64,7 @@ def test_delivery_sheet_layout(sample_order):
     data, wb = _wb(sample_order)
     ws = wb["납품서"]
     assert ws["A1"].value == "납   품   명   세   서"
-    assert ws["C3"].value == datetime(2026, 11, 10) and ws["F3"].value is None   # 납품서에는 작업번호 없음
+    assert ws["C3"].value == datetime(2026, 11, 10) and ws["F3"].value == "2105"   # 납품서에도 발주서와 같은 작업번호
     assert ws["C5"].value == "평촌캠퍼스" and ws["F5"].value == "그루북"
     assert (ws["D8"].value, ws["E8"].value, ws["F8"].value) == ("페이지", "단가", "공급액")
     assert (ws["B9"].value, ws["C9"].value, ws["D9"].value, ws["E9"].value) == ("중2 영어 내신", 700, 2, 660)
@@ -102,7 +103,7 @@ def test_multi_order_sheets(sample_multi_order):
         [("중2 영어 내신", 700), ("교사용", 5), (None, None)]
     b = wb["납품서_분당캠퍼스"]
     assert [(b.cell(r, 2).value, b.cell(r, 3).value) for r in (9, 10)] == [("중2 영어 내신", 300), ("중3 영어 내신", 10)]
-    assert b["C3"].value == datetime(2026, 11, 10) and b["F3"].value is None
+    assert b["C3"].value == datetime(2026, 11, 10) and b["F3"].value == "2105"
     assert b["A16"].value.startswith("인수처 주소 : 경기도 성남시")
     verify_workbook(data, sample_multi_order)
 
@@ -263,5 +264,20 @@ def test_totals_have_cached_values_for_non_recalculating_viewers(sample_order):
 def test_delivery_totals_and_column_widths(sample_order):
     _, wb = _wb(sample_order)
     ws = wb["납품서"]
-    assert ws["D14"].value == "=SUM(D9:D13)" and ws["E14"].value == "=SUM(E9:E13)"
+    assert ws["D14"].value is None and ws["E14"].value is None
     assert [ws.column_dimensions[c].width for c in "ABCDEF"] == [5.8, 36, 17.1, 17.1, 17.1, 17.1]
+
+
+def test_job_no_leading_zero_kept_as_text(make_order):
+    order = make_order(job_no="0123")
+    _, wb = _wb(order)
+    for cell in (wb["발주서"]["I3"], wb["납품서"]["F3"]):
+        assert cell.value == "0123" and cell.data_type == "s" and cell.number_format == "@"
+
+
+def test_delivery_without_job_no_flag(make_order):
+    from openpyxl import Workbook
+    order = make_order(job_no="0123")
+    ws = Workbook().active
+    xb.write_delivery_sheet(ws, order, order.deliveries[0], include_job_no=False)
+    assert ws["F3"].value is None
