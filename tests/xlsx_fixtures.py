@@ -179,3 +179,21 @@ def make_desktop(root: Path, year=2026, month=11, invoice_campuses=("분당캠�
 
 
 D = datetime(2026, 11, 27)
+
+
+def make_summary(path: Path, rows: list | None = None, sheet: str = "기타집계") -> Path:
+    """발주집계(N월).xlsx — 기타집계 시트(머리글 3~4행, 5행 합계 수식, 데이터 6행~) + 고등집계."""
+    wb = Workbook()
+    wb.active.title = "고등집계"
+    ws = wb.create_sheet(sheet)
+    ws["A1"] = "중등 및 기타"
+    for c, h in enumerate(["일자", "분원", "학년", "구분", "규격", "제본", "용지", "표지no", "학교", "교재명", "본문No", "수량"], start=1):
+        ws.cell(3, c, h)
+    ws["L5"] = "=SUM(L6:L629)"
+    for r, line in enumerate(rows or [], start=6):
+        for c, v in enumerate(line, start=1):
+            ws.cell(r, c, v)
+    ws["R197"] = 1                                   # 표 바깥 잡값 (무시되어야 함)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path

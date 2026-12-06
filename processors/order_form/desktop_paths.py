@@ -122,6 +122,10 @@ def marketing_file_name(d: date) -> str:
     return f"{d.year}년 {d.month:02d}월 소모품 제작내역_Marketing팀.xlsx"
 
 
+def summary_file_name(d: date) -> str:
+    return f"발주집계({d.month}월).xlsx"
+
+
 @dataclass
 class FoundFile:
     path: Optional[Path]      # 실제로 찾은 경로 (없으면 None)
@@ -142,4 +146,13 @@ def find_invoice_file(desktop: Path, d: date, campus: str) -> FoundFile:
 def find_marketing_file(desktop: Path, d: date) -> FoundFile:
     file_name = marketing_file_name(d)
     found = find_child(desktop, file_name, want_dir=False)
+    return FoundFile(found, desktop / file_name if found is None else found)
+
+
+def find_summary_file(desktop: Path, d: date) -> FoundFile:
+    """발주집계(N월).xlsx — 월은 0 채움 없이(12월) 찾고, 없으면 0 채움(01월)도 허용한다."""
+    file_name = summary_file_name(d)
+    found = find_child(desktop, file_name, want_dir=False)
+    if found is None:
+        found = find_child(desktop, f"발주집계({d.month:02d}월).xlsx", want_dir=False)
     return FoundFile(found, desktop / file_name if found is None else found)

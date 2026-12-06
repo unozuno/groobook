@@ -443,3 +443,66 @@ def test_invoice_total_row_counts_extras(make_order, desk):
     ws = load_workbook(invoice_path(desk))["1127제품0"]
     assert ws["B14"].value == "택배비" and ws["C19"].value == "=SUM(C9:C18)"    # 5+1 → 10행
     assert est(desk)["G14"].value == "='1127제품0'!C19"
+
+
+# ───────── 발주집계 (기타집계) ─────────
+
+from xlsx_fixtures import make_summary
+
+
+def summary_path(desk, month=11):
+    return desk / f"발주집계({month}월).xlsx"
+
+
+@pytest.fixture
+def sdesk(tmp_path):
+    root = tmp_path / "sdesk"
+    make_summary(summary_path(root), rows=[[datetime(2026, 11, 3), "송파", None, "노트", "A4", "무선", "80모조", 1, None, "기존", 1, 10]])
+    return root
+
+
+def srows(desk, month=11):
+    ws = load_workbook(summary_path(desk, month))["기타집계"]
+    return ws, [[c.value for c in ws[r]][:17] for r in range(6, ws.max_row + 1) if ws.cell(r, 1).value is not None]
+
+
+def test_summary_rows_appended_below_existing(make_order, sdesk):
+    items = run(order_for(make_order, extras=EXTRAS), sdesk, targets=("summary",))
+    assert [(i.target, i.status, i.detail) for i in items] == [("summary", "done", "7~9행")]
+    ws, rows = srows(sdesk)
+    assert rows[0][3] == "노트"                                     # 기존 행 유지
+    first, second, extra = rows[1], rows[2], rows[3]
+    assert first[1:3] == ["분당캠퍼스", None]
+    assert first[0].month == 11 and ws["A7"].number_format == 'm"월"\\ d"일"'
+    assert first[7:12] == [1, None, "교재 상품권 난수", 1, 1000]
+    assert second[:7] == first[:7] and second[9] == "레벨테스트권 난수" and second[11] == 500
+    assert extra[:7] == first[:7] and extra[9] == "택배비" and extra[11] == 1 and extra[16] == 3000 and extra[7] is None
+    assert ws["R197"].value == 1
+
+
+def test_summary_dry_run_and_duplicate(make_order, sdesk):
+    before = summary_path(sdesk).read_bytes()
+    assert run(order_for(make_order), sdesk, targets=("summary",), dry_run=True)[0].status == "ok"
+    assert summary_path(sdesk).read_bytes() == before
+    run(order_for(make_order), sdesk, targets=("summary",))
+    assert run(order_for(make_order), sdesk, targets=("summary",))[0].status == "skip"
+
+
+def test_summary_missing_file_sheet_and_blank_delivery(make_order, tmp_path, sdesk):
+    assert run(order_for(make_order), tmp_path / "none", targets=("summary",))[0].status == "error"
+    empty = tmp_path / "e"
+    empty.mkdir()
+    assert run(order_for(make_order), empty, targets=("summary",))[0].status == "skip"
+    make_summary(summary_path(empty), sheet="다른시트")
+    assert run(order_for(make_order), empty, targets=("summary",))[0].status == "error"
+    bd = make_order(mode="blank_delivery", campus="분당캠퍼스", due_date=DUE,
+                    items=[{"name": i["name"], "qty": i["qty"], "unit_price": "100"} for i in ITEMS])
+    assert run(bd, sdesk, targets=("summary",))[0].status == "skip"
+
+
+def test_summary_month_follows_received_date_and_ignores_due(make_order, tmp_path):
+    root = tmp_path / "m"
+    make_summary(summary_path(root, 12))
+    items = run(order_for(make_order, received_date="2026-12-23", due_date="2027-01-05"), root, targets=("summary",))
+    assert items[0].status == "done"
+    assert srows(root, 12)[1][0][0].day == 23

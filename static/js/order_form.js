@@ -1065,18 +1065,18 @@
   }
 
   // ───────────── 청구서·마케팅팀 파일 반영 ─────────────
-  const TARGET_LABEL = { invoice: '청구서', marketing: '마케팅팀' };
+  const TARGET_LABEL = { invoice: '청구서', marketing: '마케팅팀', summary: '발주집계' };
   const toPlanItems = items => items.map(i => ({
     status: i.status, title: `[${TARGET_LABEL[i.target] || i.target}] ${i.campus}`, message: i.message, file: i.file,
   }));
 
   function selectedTargets() {
-    return { invoice: $('reflectInvoice').checked, marketing: $('reflectMarketing').checked };
+    return { invoice: $('reflectInvoice').checked, marketing: $('reflectMarketing').checked, summary: $('reflectSummary').checked };
   }
 
   async function onGenerate() {
     const targets = selectedTargets();
-    if (!targets.invoice && !targets.marketing) { await generate(false); return; }
+    if (!targets.invoice && !targets.marketing && !targets.summary) { await generate(false); return; }
 
     $('generateBtn').disabled = true;
     hideResult();
