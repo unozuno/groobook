@@ -15,6 +15,7 @@ from processors.order_form.desktop_paths import norm_name
 from processors.order_form.seed import SCHEMA_VERSION, SEED_BLANK_TYPES, build_seed_settings
 from processors.order_form.seed_prices import SEED_DELIVERY_RULES, SEED_PRICE_RULES
 from processors.order_form.settings_models import SettingsValidationError, validate_settings
+from processors.quarterly_order.seed import SEED_ALIASES, SEED_QUARTERLY_PRICE_RULES
 
 SETTINGS_FILENAME = "order_settings.json"
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -89,6 +90,13 @@ def _add_blank_types(data: dict) -> None:
         types.append(copy.deepcopy(seed))
 
 
+def _add_aliases(data: dict) -> None:
+    """v4→v5: 주소록에 약칭 칸을 만들고, 알려진 캠퍼스에는 기본 약칭을 채운다 (이미 약칭이 있으면 그대로)."""
+    for entry in data.setdefault("address_book", []):
+        if "aliases" not in entry:
+            entry["aliases"] = list(SEED_ALIASES.get((entry.get("name") or "").strip(), []))
+
+
 def migrate(data: dict) -> dict:
     """스키마 버전 업그레이드 지점. 상위 버전은 거부하고, 단가표가 없던 옛 파일에는 초기 단가표를 채운다."""
     version = data.get("schema_version", 1)
@@ -100,7 +108,11 @@ def migrate(data: dict) -> dict:
         _merge_campus_emails(data)
     if version < 4:
         _add_blank_types(data)
+    if version < 5:
+        _add_aliases(data)
     data["schema_version"] = SCHEMA_VERSION
+    if "quarterly_price_rules" not in data:   # 키가 없을 때만 (관리자가 비운 [] 는 존중)
+        data["quarterly_price_rules"] = copy.deepcopy(SEED_QUARTERLY_PRICE_RULES)
     if "price_rules" not in data:   # 키 자체가 없을 때만 (관리자가 비운 [] 는 존중)
         data["price_rules"] = copy.deepcopy(SEED_PRICE_RULES)
     elif version < 3 and not any(r.get("type_id") == "delivery" for r in data["price_rules"]):

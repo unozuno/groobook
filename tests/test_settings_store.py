@@ -187,7 +187,7 @@ def _write_v1(s):
 
 def test_new_seed_has_empty_emails():
     s = validate_settings(build_seed_settings())
-    assert s["schema_version"] == 4 and all(a["email"] == "" for a in s["address_book"])
+    assert s["schema_version"] == 5 and all(a["email"] == "" for a in s["address_book"])
 
 
 def test_legacy_emails_fill_empty_entries_ignoring_spaces(legacy_json):
@@ -212,7 +212,7 @@ def test_legacy_campus_missing_from_book_is_added(legacy_json):
     _write_v1(_v1_settings())
     book = settings_store.load_settings()["address_book"]
     assert len(book) == 54
-    assert book[-1] == {"id": "a054", "name": "신규학원", "address": "", "contact": "", "phone": "", "email": "new@test.kr"}
+    assert book[-1] == {"id": "a054", "name": "신규학원", "address": "", "contact": "", "phone": "", "email": "new@test.kr", "aliases": []}
 
 
 @pytest.mark.parametrize("content", ["{깨진 json", "[1, 2]"])
@@ -226,14 +226,14 @@ def test_legacy_file_broken_is_ignored(legacy_json, content):
 def test_missing_legacy_file_is_ignored(tmp_path, monkeypatch):
     monkeypatch.setattr(settings_store, "LEGACY_EMAILS_PATH", tmp_path / "없음.json")
     _write_v1(_v1_settings())
-    assert settings_store.load_settings()["schema_version"] == 4
+    assert settings_store.load_settings()["schema_version"] == 5
 
 
 def test_migration_is_persisted_and_not_repeated(legacy_json):
     path = legacy_json({"대치본원": "a@test.kr"})
     _write_v1(_v1_settings())
     settings_store.load_settings()
-    assert json.loads(settings_store.settings_path().read_text(encoding="utf-8"))["schema_version"] == 4
+    assert json.loads(settings_store.settings_path().read_text(encoding="utf-8"))["schema_version"] == 5
     s = settings_store.load_settings()
     s["address_book"][0]["email"] = ""                       # 사용자가 지운 값은 json 이 다시 채우지 않는다
     settings_store.save_settings(s)
@@ -337,7 +337,7 @@ def test_v3_settings_get_blank_types_appended_in_order():
     s["types"][0]["name"] = "내 교재"
     settings_store._write_atomic(settings_store.settings_path(), s)
     loaded = settings_store.load_settings()
-    assert loaded["schema_version"] == 4
+    assert loaded["schema_version"] == 5
     assert [t["kind"] for t in loaded["types"]][-2:] == ["blank_order", "blank_delivery"]
     assert loaded["types"][0]["name"] == "내 교재"
 

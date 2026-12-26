@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from processors.order_form.fields import FIELD_IDS, ITEM_DEFAULT_KEYS
 from processors.order_form.pricing_models import NAMED_TYPE_IDS, PriceRule
+from processors.quarterly_order.models import QuarterlyPriceRule, QuarterlySlot, norm_text, slot_label
 
 
 RESERVED_KINDS = {"blank_order": "빈 발주서", "blank_delivery": "납품서"}
@@ -121,12 +122,20 @@ class AddressEntry(BaseModel):
     contact: str = ""
     phone: str = ""
     email: str = ""      # 청구서 메일 수신 주소 (학원당 1개)
+    aliases: list[str] = Field(default_factory=list)   # 약칭 (분기발주서의 분원명 찾기에 사용)
 
     @model_validator(mode="after")
     def _strip_all(self):
         self.name = self.name.strip()
         if not self.name:
             raise ValueError("캠퍼스명이 비어 있습니다.")
+        cleaned, seen = [], {norm_text(self.name)}
+        for alias in self.aliases:
+            alias = (alias or "").strip()
+            if alias and norm_text(alias) not in seen:     # 빈 값·캠퍼스명과 같은 값·중복은 버린다
+                seen.add(norm_text(alias))
+                cleaned.append(alias)
+        self.aliases = cleaned
         self.address = self.address.strip()
         self.contact = self.contact.strip()
         self.phone = self.phone.strip()
@@ -149,6 +158,9 @@ class OrderSettings(BaseModel):
     rules: list[Rule] = Field(default_factory=list)
     address_book: list[AddressEntry] = Field(default_factory=list)
     price_rules: list[PriceRule] = Field(default_factory=list)
+    # 분기발주서: 분기별 교재정보 묶음과 단가정보 표
+    quarterly_slots: list[QuarterlySlot] = Field(default_factory=list)
+    quarterly_price_rules: list[QuarterlyPriceRule] = Field(default_factory=list)
 
     @field_validator("desktop_dir")
     @classmethod
@@ -195,6 +207,26 @@ class OrderSettings(BaseModel):
         dup = sorted({n for n in anames if anames.count(n) > 1})
         if dup:
             raise ValueError(f"주소록 캠퍼스명이 중복됩니다: {', '.join(dup)}")
+
+        # 약칭은 다른 캠퍼스의 이름·약칭과 겹칠 수 없다 (분원명 → 캠퍼스가 하나로 정해져야 함)
+        owner: dict[str, str] = {norm_text(a.name): a.name for a in self.address_book}
+        for a in self.address_book:
+            for alias in a.aliases:
+                key = norm_text(alias)
+                if key in owner and owner[key] != a.name:
+                    raise ValueError(f"주소록 약칭 '{alias}' 이(가) '{owner[key]}' 와(과) '{a.name}' 에 겹칩니다.")
+                owner[key] = a.name
+
+        sids = [s.id for s in self.quarterly_slots]
+        if len(sids) != len(set(sids)):
+            raise ValueError("분기발주서 교재정보 슬롯 id 가 중복됩니다.")
+        periods = [(s.year, s.quarter) for s in self.quarterly_slots]
+        dup = sorted({p for p in periods if periods.count(p) > 1})
+        if dup:
+            raise ValueError(f"분기발주서 교재정보 슬롯이 중복됩니다: {', '.join(slot_label(*p) for p in dup)}")
+        qids = [r.id for r in self.quarterly_price_rules]
+        if len(qids) != len(set(qids)):
+            raise ValueError("분기발주서 단가 줄 id 가 중복됩니다.")
 
         rids = [r.id for r in self.rules]
         if len(rids) != len(set(rids)):

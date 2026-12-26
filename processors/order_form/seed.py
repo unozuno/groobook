@@ -8,8 +8,9 @@ import copy
 
 from processors.order_form.fields import FIELD_IDS, ITEM_DEFAULT_KEYS
 from processors.order_form.seed_prices import SEED_PRICE_RULES
+from processors.quarterly_order.seed import SEED_ALIASES, SEED_QUARTERLY_PRICE_RULES
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DEFAULT_MULTI_LABEL = "다중"
 
@@ -251,7 +252,8 @@ _ADDRESS_ROWS = [
 ]
 
 SEED_ADDRESS_BOOK = [
-    {"id": f"a{idx + 1:03d}", "name": name, "address": addr, "contact": contact, "phone": phone}
+    {"id": f"a{idx + 1:03d}", "name": name, "address": addr, "contact": contact, "phone": phone,
+     "aliases": list(SEED_ALIASES.get(name, []))}
     for idx, (name, addr, contact, phone) in enumerate(_ADDRESS_ROWS)
 ]
 
@@ -268,4 +270,6 @@ def build_seed_settings() -> dict:
         "rules": SEED_RULES,
         "address_book": SEED_ADDRESS_BOOK,
         "price_rules": SEED_PRICE_RULES,
+        "quarterly_slots": [],
+        "quarterly_price_rules": SEED_QUARTERLY_PRICE_RULES,
     })
