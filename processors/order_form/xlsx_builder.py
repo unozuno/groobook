@@ -341,6 +341,11 @@ def build_workbook(order: Order) -> bytes:
         write_order_sheet(ws, order)
         for note in order.deliveries:
             write_delivery_sheet(wb.create_sheet(note.sheet_name), order, note)
+    return workbook_bytes(wb)
+
+
+def workbook_bytes(wb) -> bytes:
+    """워크북 → xlsx 바이트. 수식의 계산값도 함께 저장한다 (분기발주서도 사용)."""
     wb.calculation.fullCalcOnLoad = True
     buf = BytesIO()
     wb.save(buf)

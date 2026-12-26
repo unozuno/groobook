@@ -31,6 +31,8 @@ from processors.order_form.service import (
 )
 from processors.order_form.settings_models import SettingsValidationError
 from processors.order_form.verify import OrderVerifyError
+from processors.quarterly_order import service as quarterly_service
+from processors.quarterly_order.books import BookFileError, parse_book_file
 from renderer.pdf_renderer import render_pdf
 
 load_dotenv()
@@ -108,6 +110,11 @@ async def email_page(request: Request):
 @app.get("/order-form", response_class=HTMLResponse)
 async def order_form_page(request: Request):
     return templates.TemplateResponse(request=request, name="order_form.html")
+
+
+@app.get("/quarterly-order", response_class=HTMLResponse)
+async def quarterly_order_page(request: Request):
+    return templates.TemplateResponse(request=request, name="quarterly_order.html")
 
 
 @app.get("/order-settings", response_class=HTMLResponse)
@@ -405,3 +412,46 @@ async def order_form_reflect(req: ReflectRequest):
     except OrderValidationError as e:
         return JSONResponse(status_code=422, content={"detail": "입력 오류", **e.result.as_dict()})
     return JSONResponse(result.as_dict())
+
+
+# ──────────────── 분기발주서 ────────────────
+
+def _quarterly_errors(errors: list[str]) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": "진행할 수 없습니다.", "errors": errors})
+
+
+@app.get("/api/quarterly-order/slots")
+async def quarterly_order_slots():
+    """발주서 작성 화면용: 등록된 분기 목록과 오늘 날짜."""
+    settings = settings_store.load_settings()
+    return JSONResponse({"slots": quarterly_service.slot_summaries(settings), "today": today_seoul().isoformat()})
+
+
+@app.post("/api/quarterly-order/parse-books")
+async def quarterly_order_parse_books(file: UploadFile = File(...)):
+    """교재정보 파일(xlsx·csv) → 교재 목록. 저장은 공통설정 화면의 [저장] 이 한다."""
+    try:
+        books = parse_book_file(await file.read(), file.filename or "")
+    except BookFileError as e:
+        return _quarterly_errors(e.errors)
+    return JSONResponse({"books": books})
+
+
+@app.post("/api/quarterly-order/scan")
+async def quarterly_order_scan(file: UploadFile = File(...), slot_id: str = Form(""), kind: str = Form("")):
+    settings = settings_store.load_settings()
+    try:
+        result = quarterly_service.scan(await file.read(), file.filename or "", kind, slot_id, settings)
+    except quarterly_service.QuarterlyOrderError as e:
+        return _quarterly_errors(e.errors)
+    return JSONResponse(result)
+
+
+@app.post("/api/quarterly-order/generate")
+async def quarterly_order_generate(req: quarterly_service.GenerateIn):
+    settings = settings_store.load_settings()
+    try:
+        xlsx, filename = quarterly_service.generate(req, settings)
+    except quarterly_service.QuarterlyOrderError as e:
+        return _quarterly_errors(e.errors)
+    return Response(content=xlsx, media_type=XLSX_MEDIA_TYPE, headers=_attachment(filename))
