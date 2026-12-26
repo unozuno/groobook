@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>공통설정 - 그루북</title>
+  <title>설정 - 그루북</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
   <div class="content">
   <div class="container container-wide">
     <header>
-      <h1 class="logo">공통설정 <span id="dirtyDot" class="dirty-dot" style="display:none;" title="저장되지 않은 변경"></span></h1>
+      <h1 class="logo">설정 <span id="dirtyDot" class="dirty-dot" style="display:none;" title="저장되지 않은 변경"></span></h1>
     </header>
     <main>
       <div class="settings-toolbar">
@@ -27,15 +27,8 @@
       </div>
       <p class="hint" id="savedAt" style="margin:-8px 0 14px;"></p>
 
-      <div class="tabs">
-        <button type="button" class="tab active" data-tab="types">제작 종류</button>
-        <button type="button" class="tab" data-tab="messages">전달사항 문구</button>
-        <button type="button" class="tab" data-tab="addresses">주소록</button>
-        <button type="button" class="tab" data-tab="prices">단가표</button>
-        <button type="button" class="tab" data-tab="qbooks">분기발주서 교재정보</button>
-        <button type="button" class="tab" data-tab="qprices">분기발주서 단가정보</button>
-        <button type="button" class="tab" data-tab="misc">기타</button>
-      </div>
+      <div class="tabs" id="mainTabs"></div>          <!-- 1차 탭: 공통발주서 / 분기발주서 / 공통 -->
+      <div class="tabs tabs-sub" id="subTabs"></div>  <!-- 하위 탭 (order_settings.js 의 TAB_GROUPS) -->
 
       <!-- 제작 종류 -->
       <section id="tab-types" class="tab-pane">

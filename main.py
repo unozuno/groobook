@@ -429,7 +429,7 @@ async def quarterly_order_slots():
 
 @app.post("/api/quarterly-order/parse-books")
 async def quarterly_order_parse_books(file: UploadFile = File(...)):
-    """교재정보 파일(xlsx·csv) → 교재 목록. 저장은 공통설정 화면의 [저장] 이 한다."""
+    """교재정보 파일(xlsx·csv) → 교재 목록. 저장은 설정 화면의 [저장] 이 한다."""
     try:
         books = parse_book_file(await file.read(), file.filename or "")
     except BookFileError as e:

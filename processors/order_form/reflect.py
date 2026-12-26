@@ -427,7 +427,7 @@ def reflect(order: Order, targets: dict, desktop_dir: str = "", dry_run: bool = 
     info = dp.resolve_desktop(desktop_dir)
     if not info.exists:
         fail(wanted, "바탕화면 폴더를 찾을 수 없습니다. 이 기능은 파일이 있는 PC에서 서버를 실행할 때만 쓸 수 있습니다. "
-                     "경로는 공통설정에서 지정할 수 있습니다.", str(info.path))
+                     "경로는 설정 → 공통 → 기타에서 지정할 수 있습니다.", str(info.path))
         return out
     if INVOICE in wanted:
         _reflect_invoice(order, info.path, due, received, dry_run, out)

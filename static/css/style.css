@@ -1095,6 +1095,9 @@ header {
   font-family: inherit;
 }
 
+.tabs-sub { margin-top: -8px; }
+.tabs-sub .tab { font-size: 13px; font-weight: 500; padding: 8px 12px; }
+.tabs-sub .tab.active { font-weight: 600; }
 .tab:hover { color: var(--text-strong); }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
 

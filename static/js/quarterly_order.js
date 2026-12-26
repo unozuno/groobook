@@ -25,7 +25,7 @@
     const sel = $('slotSelect');
     sel.innerHTML = state.slots.map(s => `<option value="${esc(s.id)}">${esc(s.label)} (교재 ${s.count}권)</option>`).join('');
     $('slotHint').innerHTML = state.slots.length ? ''
-      : '등록된 분기가 없습니다. <a href="/order-settings">공통설정 → 분기발주서 교재정보</a>에서 먼저 등록해 주세요.';
+      : '등록된 분기가 없습니다. <a href="/order-settings">설정 → 분기발주서 → 교재정보</a>에서 먼저 등록해 주세요.';
     syncScanBtn();
   }
 
@@ -68,7 +68,7 @@
     $('campusErrors').innerHTML = missing.length ? missing.map(c =>
       `<li class="issue error" style="cursor:default;"><span class="badge badge-error">오류</span>
         <span>'${esc(c.raw)}' 분원을 주소록(캠퍼스명·약칭)에서 찾을 수 없어서 다음으로 진행할 수 없습니다.</span></li>`).join('')
-      + `<li class="issue-empty" style="list-style:none;"><span class="hint"><a href="/order-settings">공통설정 → 주소록</a>의 약칭 칸에 위 이름을 적고 저장한 뒤, [발주 엑셀 확인]을 다시 눌러 주세요.</span></li>` : '';
+      + `<li class="issue-empty" style="list-style:none;"><span class="hint"><a href="/order-settings">설정 → 공통 → 주소록</a>의 약칭 칸에 위 이름을 적고 저장한 뒤, [발주 엑셀 확인]을 다시 눌러 주세요.</span></li>` : '';
   }
 
   function renderBooks() {

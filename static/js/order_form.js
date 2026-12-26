@@ -1138,7 +1138,7 @@
     if (!res.ok || !data) { el.textContent = ''; return; }
     el.textContent = data.exists
       ? `바탕화면 경로: ${data.desktop_dir}`
-      : `바탕화면 경로를 찾을 수 없습니다 (${data.desktop_dir}). 이 기능은 파일이 있는 PC에서 서버를 실행할 때만 쓸 수 있고, 경로는 공통설정에서 바꿀 수 있습니다.`;
+      : `바탕화면 경로를 찾을 수 없습니다 (${data.desktop_dir}). 이 기능은 파일이 있는 PC에서 서버를 실행할 때만 쓸 수 있고, 경로는 설정 → 공통 → 기타에서 바꿀 수 있습니다.`;
     el.style.color = data.exists ? '' : 'var(--danger)';
   }
 

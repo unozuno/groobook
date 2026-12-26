@@ -64,7 +64,7 @@ def _find_slot(slot_id: str, settings: dict) -> dict:
     for s in settings.get("quarterly_slots", []):
         if s["id"] == slot_id:
             return s
-    raise QuarterlyOrderError(["분기를 선택해 주세요. (공통설정 → 분기발주서 교재정보에서 먼저 등록합니다)"])
+    raise QuarterlyOrderError(["분기를 선택해 주세요. (설정 → 분기발주서 → 교재정보에서 먼저 등록합니다)"])
 
 
 def scan(file_bytes: bytes, filename: str, kind: str, slot_id: str, settings: dict) -> dict:

@@ -1,4 +1,4 @@
-/* 공통설정(관리자) 페이지 */
+/* 설정(관리자) 페이지 */
 (() => {
   const { esc, fetchJson, postJson, toast, confirmDialog, uid, isBlank } = OF;
   const $ = id => document.getElementById(id);
@@ -678,11 +678,35 @@
     $('desktopHint').textContent = `현재 저장된 설정 기준 사용 경로: ${data.desktop_dir} (${data.exists ? '폴더 있음' : '폴더 없음'}, 결정 방법: ${data.source})`;
   }
 
-  // ───────────── 탭 ─────────────
+  // ───────────── 탭 (1차 탭 + 하위 탭) ─────────────
+  const TAB_GROUPS = [
+    { id: 'order', label: '공통발주서', tabs: [['types', '제작 종류'], ['messages', '전달사항 문구'], ['prices', '단가표']] },
+    { id: 'quarterly', label: '분기발주서', tabs: [['qbooks', '교재정보'], ['qprices', '단가표']] },
+    { id: 'common', label: '공통', tabs: [['addresses', '주소록'], ['misc', '기타']] },
+  ];
+  const lastSub = {};   // 1차 탭별로 마지막에 본 하위 탭
+
   function showTab(name) {
+    const group = TAB_GROUPS.find(g => g.tabs.some(([id]) => id === name)) || TAB_GROUPS[0];
     state.tab = name;
-    for (const b of document.querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.tab === name);
+    lastSub[group.id] = name;
+    $('mainTabs').innerHTML = TAB_GROUPS.map(g =>
+      `<button type="button" class="tab${g === group ? ' active' : ''}" data-group="${g.id}">${esc(g.label)}</button>`).join('');
+    $('subTabs').innerHTML = group.tabs.map(([id, label]) =>
+      `<button type="button" class="tab${id === name ? ' active' : ''}" data-tab="${id}">${esc(label)}</button>`).join('');
     for (const p of document.querySelectorAll('.tab-pane')) p.style.display = p.id === `tab-${name}` ? '' : 'none';
+  }
+
+  function bindTabs() {
+    $('mainTabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-group]');
+      const g = b && TAB_GROUPS.find(x => x.id === b.dataset.group);
+      if (g) showTab(lastSub[g.id] || g.tabs[0][0]);
+    });
+    $('subTabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-tab]');
+      if (b) showTab(b.dataset.tab);
+    });
   }
 
   // ───────────── 저장 · 가져오기 · 초기화 ─────────────
@@ -816,7 +840,6 @@
       applyLoaded(data.settings);
       toast('초기값으로 되돌렸습니다.');
     });
-    for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => showTab(b.dataset.tab));
     $('addTypeBtn').addEventListener('click', () => {
       const name = window.prompt('새 제작 종류 이름');
       if (name == null) return;
@@ -837,6 +860,8 @@
 
   async function init() {
     bindToolbar();
+    bindTabs();
+    showTab(state.tab);
     bindTypeEditorDelegates();
     bindMessages();
     bindAddresses();
