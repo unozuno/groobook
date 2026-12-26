@@ -32,6 +32,8 @@
         <button type="button" class="tab" data-tab="messages">전달사항 문구</button>
         <button type="button" class="tab" data-tab="addresses">주소록</button>
         <button type="button" class="tab" data-tab="prices">단가표</button>
+        <button type="button" class="tab" data-tab="qbooks">분기발주서 교재정보</button>
+        <button type="button" class="tab" data-tab="qprices">분기발주서 단가정보</button>
         <button type="button" class="tab" data-tab="misc">기타</button>
       </div>
 
@@ -66,7 +68,7 @@
           <p class="section-title">인수처 주소 및 담당자 <span class="hint" style="display:inline;margin-left:8px;" id="addressCount"></span></p>
           <div class="table-wrap" style="margin-bottom:0;">
             <table class="data-table" id="addressTable">
-              <thead><tr><th>#</th><th style="min-width:150px;">캠퍼스명</th><th style="min-width:280px;">인수처 주소</th><th style="min-width:200px;">인수 담당자</th><th style="min-width:120px;">전화번호</th><th style="min-width:200px;">이메일 (청구서 수신, 1개)</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th style="min-width:150px;">캠퍼스명</th><th style="min-width:150px;">약칭 (쉼표로 여러 개)</th><th style="min-width:280px;">인수처 주소</th><th style="min-width:200px;">인수 담당자</th><th style="min-width:120px;">전화번호</th><th style="min-width:200px;">이메일 (청구서 수신, 1개)</th><th></th></tr></thead>
               <tbody id="addressBody"></tbody>
             </table>
           </div>
@@ -108,6 +110,42 @@
           </div>
           <div class="table-actions">
             <button type="button" class="btn-small" id="addPriceBtn">+ 단가 줄 추가</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 분기발주서 교재정보 -->
+      <section id="tab-qbooks" class="tab-pane" style="display:none;">
+        <div class="settings-layout">
+          <div class="banding-section" style="margin-bottom:0;">
+            <p class="section-title">분기</p>
+            <ul class="type-list" id="qSlotList"></ul>
+            <div class="table-actions">
+              <button type="button" class="btn-small" id="addQSlotBtn">+ 분기 추가</button>
+            </div>
+          </div>
+          <div class="banding-section" style="margin-bottom:0;min-width:0;" id="qSlotEditor"></div>
+        </div>
+        <input type="file" id="qBookFile" accept=".xlsx,.csv" hidden>
+      </section>
+
+      <!-- 분기발주서 단가정보 -->
+      <section id="tab-qprices" class="tab-pane" style="display:none;">
+        <div class="banding-section">
+          <p class="section-title">분기발주서 단가정보 <span class="hint" style="display:inline;margin-left:8px;" id="qPriceCount"></span></p>
+          <p class="hint" style="margin:0 0 10px;line-height:1.7;">
+            단가 = <b>페이지합계 × 쪽당 금액 + 기본 금액</b>. 교재의 규격·내지 용지·내지 색도·페이지합계가 맞는 줄을 위쪽부터 찾아 <b>처음 맞는 줄</b>을 씁니다.<br>
+            · 규격·용지·색도는 쉼표(,)로 여러 개 적으면 "그중 하나면 해당", 비우면 "무엇이든 해당"입니다. 규격의 × · x · * 와 띄어쓰기는 구분하지 않습니다.<br>
+            · 페이지 시작·끝을 비우면 범위 제한이 없습니다. 맞는 줄이 없는 교재는 분기발주서를 만들 때 단가를 직접 적어야 합니다.
+          </p>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="data-table">
+              <thead><tr><th>#</th><th style="min-width:210px;">규격</th><th style="min-width:230px;">내지 용지</th><th style="min-width:120px;">내지 색도</th><th style="min-width:150px;">페이지합계 (시작 ~ 끝)</th><th style="min-width:90px;">쪽당 금액</th><th style="min-width:90px;">기본 금액</th><th></th></tr></thead>
+              <tbody id="qPriceBody"></tbody>
+            </table>
+          </div>
+          <div class="table-actions">
+            <button type="button" class="btn-small" id="addQPriceBtn">+ 단가 줄 추가</button>
           </div>
         </div>
       </section>

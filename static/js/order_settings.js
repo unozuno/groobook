@@ -11,6 +11,7 @@
     dirty: false,
     tab: 'types',
     priceTypeId: null,
+    qSlotId: null,
   };
 
   const fieldLabel = id => (state.meta.fields.find(f => f.id === id) || {}).label || id;
@@ -302,6 +303,7 @@
     $('addressBody').innerHTML = book.map((a, i) => `<tr>
         <td class="idx">${i + 1}</td>
         <td><input type="text" value="${esc(a.name)}" data-addr="name" data-i="${i}"></td>
+        <td><input type="text" value="${esc((a.aliases || []).join(', '))}" data-addr="aliases" data-i="${i}" placeholder="예: 송파"></td>
         <td><input type="text" value="${esc(a.address)}" data-addr="address" data-i="${i}"></td>
         <td><input type="text" value="${esc(a.contact)}" data-addr="contact" data-i="${i}"></td>
         <td><input type="text" value="${esc(a.phone)}" data-addr="phone" data-i="${i}"></td>
@@ -332,7 +334,8 @@
     $('addressBody').addEventListener('input', e => {
       const inp = e.target;
       if (!inp.dataset.addr) return;
-      state.settings.address_book[Number(inp.dataset.i)][inp.dataset.addr] = inp.value;
+      state.settings.address_book[Number(inp.dataset.i)][inp.dataset.addr] =
+        inp.dataset.addr === 'aliases' ? splitList(inp.value) : inp.value;
       if (inp.dataset.addr === 'name') markAddressDuplicates();
       if (inp.dataset.addr === 'email') inp.classList.toggle('cell-error', !emailOk(inp.value));
       markDirty();
@@ -350,7 +353,7 @@
       markDirty(); renderAddresses();
     });
     $('addAddressBtn').addEventListener('click', () => {
-      state.settings.address_book.push({ id: uid('a'), name: '', address: '', contact: '', phone: '', email: '' });
+      state.settings.address_book.push({ id: uid('a'), name: '', address: '', contact: '', phone: '', email: '', aliases: [] });
       markDirty(); renderAddresses();
       const rows = $('addressBody').children;
       rows[rows.length - 1]?.querySelector('input')?.focus();
@@ -369,6 +372,7 @@
   const isNamedTable = id => id === DELIVERY_ID || id === EXTRA_ID;   // 제품명(항목명) + 납품학원 방식의 단가표
   const DELIVERY_KINDS = { manual: '직접 입력', fixed: '고정 금액' };
   const priceKind = r => (r.price ? r.price.kind : 'manual');
+  const splitList = v => v.split(',').map(x => x.trim()).filter(Boolean);
   const numOrNull = v => (String(v).trim() === '' ? null : Number(String(v).replace(/,/g, '')));
   const numVal = v => (v == null ? '' : String(v));
 
@@ -509,6 +513,158 @@
     });
   }
 
+  // ───────────── 분기발주서 교재정보 ─────────────
+  const slotLabel = s => `${s.year}년 ${s.quarter}분기`;
+  const selectedSlot = () => state.settings.quarterly_slots.find(s => s.id === state.qSlotId) || null;
+
+  function renderQSlots() {
+    const slots = state.settings.quarterly_slots;
+    if (!slots.some(s => s.id === state.qSlotId)) state.qSlotId = slots[0]?.id ?? null;
+    $('qSlotList').innerHTML = slots.map(s => `<li class="type-item${s.id === state.qSlotId ? ' active' : ''}" data-sid="${esc(s.id)}">
+        <span class="name">${esc(slotLabel(s))}</span><span class="hint" style="margin:0;">${s.books.length}권</span></li>`).join('')
+      || '<li class="hint" style="list-style:none;padding:6px 2px;">등록된 분기가 없습니다.</li>';
+    const s = selectedSlot();
+    const box = $('qSlotEditor');
+    if (!s) { box.innerHTML = '<p class="hint">[+ 분기 추가]로 분기를 만들고 교재정보 엑셀을 올려 주세요.</p>'; return; }
+    const num = v => (v == null ? '' : Number(v).toLocaleString());
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <p class="section-title" style="margin:0;flex:1;">${esc(slotLabel(s))} <span class="hint" style="display:inline;margin-left:8px;">교재 ${s.books.length}권</span></p>
+        <button type="button" class="btn-small primary" data-qact="upload">교재정보 엑셀 올리기</button>
+        <button type="button" class="btn-small danger" data-qact="del">분기 삭제</button>
+      </div>
+      <p class="hint" style="margin:0 0 10px;line-height:1.7;">
+        분기발주서 발주서 시트의 표와 같은 양식(.xlsx 또는 .csv)을 올립니다: NO · 규격 · 제본 · 내지(용지, 색도) · 표지(용지, 색도) · 코팅 · 교재명 · 발주수량(비움) · 1도 · 청간지 · 4도 · 페이지합계.<br>
+        파일을 올리면 이 분기의 교재가 <b>모두 새 파일 내용으로 바뀝니다</b>. 위의 [저장]을 눌러야 반영됩니다.
+      </p>
+      <div class="table-wrap" style="margin-bottom:0;max-height:60vh;overflow:auto;">
+        <table class="data-table" style="white-space:nowrap;">
+          <thead><tr><th>NO</th><th>규격</th><th>제본</th><th colspan="2">내지</th><th colspan="2">표지</th><th>코팅</th><th style="min-width:260px;">교재명</th><th>1도</th><th>청간지</th><th>4도</th><th>페이지합계</th></tr></thead>
+          <tbody>${s.books.map((b, i) => `<tr>
+            <td class="idx">${b.no ?? i + 1}</td><td>${esc(b.size)}</td><td>${esc(b.binding)}</td><td>${esc(b.inner_paper)}</td><td>${esc(b.inner_print)}</td>
+            <td>${esc(b.cover_paper)}</td><td>${esc(b.cover_print)}</td><td>${esc(b.coating)}</td><td style="text-align:left;">${esc(b.name)}</td>
+            <td style="text-align:right;">${num(b.mono)}</td><td style="text-align:right;">${num(b.insert)}</td><td style="text-align:right;">${num(b.color)}</td><td style="text-align:right;">${num(b.pages)}</td>
+          </tr>`).join('') || '<tr><td colspan="13" class="hint" style="text-align:center;padding:14px;">아직 올린 교재정보가 없습니다.</td></tr>'}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function bindQSlots() {
+    $('qSlotList').addEventListener('click', e => {
+      const li = e.target.closest('[data-sid]');
+      if (!li) return;
+      state.qSlotId = li.dataset.sid;
+      renderQSlots();
+    });
+    $('addQSlotBtn').addEventListener('click', () => {
+      const now = new Date();
+      const input = window.prompt('추가할 분기를 "연도-분기" 로 적어 주세요. 예: 2027-1', `${now.getFullYear()}-${Math.floor(now.getMonth() / 3) + 1}`);
+      if (input == null) return;
+      const m = /^\s*(\d{4})\D+([1-4])\D*$/.exec(input);
+      if (!m) { toast('"2027-1" 처럼 연도와 분기(1~4)를 적어 주세요.', 'error'); return; }
+      const year = Number(m[1]), quarter = Number(m[2]);
+      const slots = state.settings.quarterly_slots;
+      const same = slots.find(s => s.year === year && s.quarter === quarter);
+      if (same) { state.qSlotId = same.id; renderQSlots(); toast('이미 있는 분기입니다.', 'error'); return; }
+      const slot = { id: uid('qs'), year, quarter, books: [] };
+      slots.push(slot);
+      slots.sort((a, b) => b.year - a.year || b.quarter - a.quarter);
+      state.qSlotId = slot.id;
+      markDirty(); renderQSlots();
+    });
+    $('qSlotEditor').addEventListener('click', async e => {
+      const btn = e.target.closest('[data-qact]');
+      const s = selectedSlot();
+      if (!btn || !s) return;
+      if (btn.dataset.qact === 'upload') { $('qBookFile').click(); return; }
+      const ok = await confirmDialog({ title: '분기 삭제', message: `${slotLabel(s)} 과 그 교재정보 ${s.books.length}권을 삭제합니다. 계속할까요?`, okText: '삭제', danger: true });
+      if (!ok) return;
+      state.settings.quarterly_slots.splice(state.settings.quarterly_slots.indexOf(s), 1);
+      markDirty(); renderQSlots();
+    });
+    $('qBookFile').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      const s = selectedSlot();
+      if (!file || !s) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      const { res, data } = await fetchJson('/api/quarterly-order/parse-books', { method: 'POST', body: fd });
+      if (!res.ok || !data) {
+        const errors = (data && data.errors) || ['교재정보 파일을 읽지 못했습니다.'];
+        await confirmDialog({ title: '교재정보를 읽을 수 없습니다', items: errors.map(m => ({ level: 'error', message: m })), okText: '확인', cancelText: '닫기' });
+        return;
+      }
+      if (s.books.length) {
+        const ok = await confirmDialog({ title: '교재정보 바꾸기', message: `${slotLabel(s)} 의 교재 ${s.books.length}권을 '${file.name}' 의 ${data.books.length}권으로 바꿉니다. 계속할까요?`, okText: '바꾸기', danger: true });
+        if (!ok) return;
+      }
+      s.books = data.books;
+      markDirty(); renderQSlots();
+      toast(`교재 ${data.books.length}권을 읽었습니다. [저장]을 눌러 반영해 주세요.`);
+    });
+  }
+
+  // ───────────── 분기발주서 단가정보 ─────────────
+  function renderQPrices() {
+    const rules = state.settings.quarterly_price_rules;
+    $('qPriceCount').textContent = `${rules.length}줄`;
+    $('qPriceBody').innerHTML = rules.length ? rules.map((r, i) => `<tr data-i="${i}">
+        <td class="idx">${i + 1}</td>
+        <td><input type="text" data-ql="sizes" value="${esc(r.sizes.join(', '))}" placeholder="예: 210*297, 210*278"></td>
+        <td><input type="text" data-ql="papers" value="${esc(r.papers.join(', '))}" placeholder="예: 80g 미색모조"></td>
+        <td><input type="text" data-ql="prints" value="${esc(r.prints.join(', '))}" placeholder="예: 양면 2도"></td>
+        <td style="white-space:nowrap;"><input type="text" class="num" style="width:62px;" data-qn="page_min" value="${numVal(r.page_min)}" inputmode="numeric" placeholder="시작"> ~
+          <input type="text" class="num" style="width:62px;" data-qn="page_max" value="${numVal(r.page_max)}" inputmode="numeric" placeholder="끝"></td>
+        <td><input type="text" class="num" data-qn="rate" value="${numVal(r.rate)}" inputmode="numeric"></td>
+        <td><input type="text" class="num" data-qn="base" value="${numVal(r.base)}" inputmode="numeric" placeholder="0"></td>
+        <td class="act" style="white-space:nowrap;width:170px;">
+          <button type="button" class="icon-btn" data-qpact="up" ${i === 0 ? 'disabled' : ''}>▲</button>
+          <button type="button" class="icon-btn" data-qpact="down" ${i === rules.length - 1 ? 'disabled' : ''}>▼</button>
+          <button type="button" class="icon-btn" data-qpact="copy" title="이 줄을 그대로 복사해 아래에 추가">복제</button>
+          <button type="button" class="icon-btn danger" data-qpact="del" title="삭제">✕</button>
+        </td></tr>`).join('')
+      : '<tr><td colspan="8" class="hint" style="text-align:center;padding:14px;">단가 줄이 없습니다. 분기발주서를 만들 때 단가를 직접 적어야 합니다.</td></tr>';
+  }
+
+  function bindQPrices() {
+    const rules = () => state.settings.quarterly_price_rules;
+    $('qPriceBody').addEventListener('input', e => {
+      const inp = e.target;
+      const r = rules()[Number(inp.closest('tr')?.dataset.i)];
+      if (!r) return;
+      if (inp.dataset.ql) r[inp.dataset.ql] = splitList(inp.value);
+      else if (inp.dataset.qn) {
+        const v = numOrNull(inp.value);
+        const bad = v != null && (!Number.isInteger(v) || v < 0);
+        inp.classList.toggle('cell-error', bad);
+        r[inp.dataset.qn] = inp.dataset.qn === 'base' ? (v ?? 0) : v;
+      } else return;
+      markDirty();
+    });
+    $('qPriceBody').addEventListener('click', async e => {
+      const btn = e.target.closest('[data-qpact]');
+      if (!btn) return;
+      const i = Number(btn.closest('tr').dataset.i);
+      const act = btn.dataset.qpact;
+      if (act === 'del') {
+        const ok = await confirmDialog({ title: '단가 줄 삭제', message: '이 단가 줄을 삭제할까요?', okText: '삭제', danger: true });
+        if (!ok) return;
+        rules().splice(i, 1);
+      } else if (act === 'copy') {
+        rules().splice(i + 1, 0, { ...JSON.parse(JSON.stringify(rules()[i])), id: uid('qp') });
+      } else if (!move(rules(), i, act === 'up' ? -1 : 1)) return;
+      markDirty(); renderQPrices();
+    });
+    $('addQPriceBtn').addEventListener('click', () => {
+      rules().push({ id: uid('qp'), sizes: [], papers: [], prints: [], page_min: null, page_max: null, rate: null, base: 0 });
+      markDirty(); renderQPrices();
+      const rows = $('qPriceBody').children;
+      rows[rows.length - 1]?.querySelector('input')?.focus();
+      rows[rows.length - 1]?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
   // ───────────── 기타 ─────────────
   function renderMisc() {
     $('multiLabel').value = state.settings.multi_label;
@@ -562,6 +718,13 @@
       if (r.price && r.price.kind === 'fixed' && r.price.amount == null) problems.push(`단가표 · ${typeName(r.type_id)}: 금액이 비어 있는 고정 단가 줄이 있습니다.`);
       if (r.price && r.price.kind === 'per_page' && r.price.rate == null) problems.push(`단가표 · ${typeName(r.type_id)}: 페이지당 금액이 비어 있는 줄이 있습니다.`);
     });
+    const isCount = v => v == null || (Number.isInteger(v) && v >= 0);
+    s.quarterly_price_rules.forEach((r, i) => {
+      const where = `분기발주서 단가정보 ${i + 1}번째 줄`;
+      if (!Number.isInteger(r.rate) || r.rate < 0) problems.push(`${where}: 쪽당 금액을 0 이상의 숫자로 적어 주세요.`);
+      if (![r.page_min, r.page_max, r.base].every(isCount)) problems.push(`${where}: 페이지·기본 금액은 0 이상의 숫자여야 합니다.`);
+      if (r.page_min != null && r.page_max != null && r.page_min > r.page_max) problems.push(`${where}: 페이지 시작이 끝보다 큽니다.`);
+    });
     if (!s.multi_label.trim()) problems.push('다중 발주 표기 문구가 비어 있습니다.');
     return problems;
   }
@@ -579,6 +742,8 @@
     renderMessages();
     renderAddresses();
     renderPrices();
+    renderQSlots();
+    renderQPrices();
     renderMisc();
   }
 
@@ -642,7 +807,7 @@
     $('resetBtn').addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: '초기값으로 되돌리기',
-        message: '제작 종류·선택지·기본값·전달사항·주소록을 모두 프로그램 초기값으로 되돌립니다. 되돌릴 수 없습니다.',
+        message: '제작 종류·선택지·기본값·전달사항·주소록·단가표와 분기발주서 교재정보(등록한 분기 전체)·단가정보를 모두 프로그램 초기값으로 되돌립니다. 되돌릴 수 없습니다.',
         okText: '초기화', danger: true,
       });
       if (!ok) return;
@@ -676,6 +841,8 @@
     bindMessages();
     bindAddresses();
     bindPrices();
+    bindQSlots();
+    bindQPrices();
     await load();
   }
 
