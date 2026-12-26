@@ -180,7 +180,9 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
     for campus in sorted(by_campus, key=book_order.index):    # 납품서 시트는 주소록 순서
         entry, per = entries[campus], by_campus[campus]
         lines = [NoteLine(n, per[n], books[n]["pages"], prices[n]) for n in order_names if n in per]
-        notes.append(CampusNote(campus, entry.get("address", ""), entry.get("contact", ""), lines))
+        aliases = entry.get("aliases") or []
+        notes.append(CampusNote(campus, entry.get("address", ""), entry.get("contact", ""),
+                                aliases[0] if aliases else campus, lines))
     return QuarterlyDoc(slot["year"], slot["quarter"], received, due, campus_text,
                         [OrderLine(books[n], order_qty[n]) for n in order_names], notes)
 

@@ -64,9 +64,10 @@ class NoteLine:
 @dataclass
 class CampusNote:
     """분원 한 곳의 납품서."""
-    campus: str
+    campus: str                 # 수령자 칸에 적는 주소록 정식 캠퍼스명
     address: str = ""
     contact: str = ""
+    sheet_label: str = ""       # 시트명에 쓰는 약칭 (없으면 campus)
     lines: list[NoteLine] = field(default_factory=list)
 
 
@@ -214,7 +215,7 @@ def delivery_sheet_names(notes: list[CampusNote]) -> list[str]:
     taken = {"발주서"}
     names = []
     for note in notes:
-        name = unique_sheet_name(sanitize_sheet_name(f"납품서_{note.campus}"), taken)
+        name = unique_sheet_name(sanitize_sheet_name(f"납품서_{note.sheet_label or note.campus}"), taken)
         taken.add(name)
         names.append(name)
     return names

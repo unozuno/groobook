@@ -252,7 +252,7 @@ def test_generate_workbook_contents(settings):
     xlsx, filename = service.generate(_req(), settings)
     assert filename.startswith("분기발주서_") and filename.endswith(".xlsx")
     wb = load_workbook(BytesIO(xlsx))
-    assert wb.sheetnames == ["발주서", "납품서_송파캠퍼스", "납품서_일산캠퍼스"]
+    assert wb.sheetnames == ["발주서", "납품서_송파", "납품서_일산"]
 
     ws = wb["발주서"]
     assert "A1:O1" in {str(m) for m in ws.merged_cells.ranges}
@@ -270,7 +270,7 @@ def test_generate_workbook_contents(settings):
     assert ws["A11"].value == "합계" and ws["J11"].value == "=SUM(J8:J10)" and ws["N11"].value == "=SUM(N8:N10)"
     assert ws.max_column == 15                      # P열(=J*N, /8000) 없음
 
-    note = wb["납품서_일산캠퍼스"]
+    note = wb["납품서_일산"]
     assert note["C3"].value == datetime(2026, 12, 22) and note["C5"].value == "일산캠퍼스"
     assert [note.cell(9, c).value for c in range(2, 8)] == ["no", "제품명", "수량", "페이지", "단가", "금액"]
     assert [note.cell(10, c).value for c in range(2, 8)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=D10*F10"]
@@ -280,14 +280,14 @@ def test_generate_workbook_contents(settings):
     assert note["B17"].value.startswith("인수처 주소 : ") and note["B18"].value.startswith("인수 담당자 : ")
 
     cached = load_workbook(BytesIO(xlsx), data_only=True)
-    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산캠퍼스"]["G10"].value == 5 * (96 * 37 + 1000)
+    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산"]["G10"].value == 5 * (96 * 37 + 1000)
 
 
 def test_generate_uses_typed_price_and_book_map(settings):
     rows = [("송파", "Essay Workbok 4E", 3), ("송파", "표에 없는 규격", 2)]
     req = _req(rows, book_map={"Essay Workbok 4E": "Essay Workbook 4E"}, prices={"Essay Workbook 4E": "5,000", "표에 없는 규격": 1234})
     wb = load_workbook(BytesIO(service.generate(req, settings)[0]))
-    note = wb["납품서_송파캠퍼스"]
+    note = wb["납품서_송파"]
     assert [(note.cell(r, 3).value, note.cell(r, 6).value) for r in (10, 11)] == [("Essay Workbook 4E", 5000), ("표에 없는 규격", 1234)]
     assert wb["발주서"]["I8"].value == "Essay Workbook 4E"
 
@@ -315,7 +315,7 @@ def test_many_books_grow_delivery_rows(settings):
                                          "inner_print": "양면 2도", "mono": 96, "pages": 96} for i in range(12)]
     s = validate_settings(s)
     wb = load_workbook(BytesIO(service.generate(_req([("송파", f"교재 {i}", i + 1) for i in range(12)]), s)[0]))
-    note = wb["납품서_송파캠퍼스"]
+    note = wb["납품서_송파"]
     assert note["B22"].value == "합계" and note["D22"].value == "=SUM(D10:D21)"
 
 
