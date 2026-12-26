@@ -1,0 +1,361 @@
+"""분기발주서: 교재정보·발주 엑셀 파싱, 단가, 약칭 매칭, 엑셀 생성, API."""
+import copy
+from datetime import datetime
+from io import BytesIO
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import Workbook, load_workbook
+
+from main import app
+from processors.order_form import settings_store
+from processors.order_form.seed import build_seed_settings
+from processors.order_form.settings_models import SettingsValidationError, validate_settings
+from processors.quarterly_order import service
+from processors.quarterly_order.books import BookFileError, book_index, find_book, parse_book_file, suggest
+from processors.quarterly_order.campuses import campus_index, resolve
+from processors.quarterly_order.parse_orders import parse_order_file
+from processors.quarterly_order.pricing import quote
+
+BOOK_CSV = """NO,규격,제본,내지,,표지,,코팅,교재명,발주수량, 1도 , 청간지 , 4도 , 페이지합계
+1,210*297,무선제본,80g 미색모조,양면 2도,250g 아트지,단면 4도,무광코팅,E4 Heracules Winter Coach,, 96 ,,, 96
+2,210*297,무선제본,100g 백색모조,양면 8도,250g 아트지,양면 8도,무광코팅,Essay Workbook 4E,,,, 76 , 76
+3,148*202,무선제본,80g 미색모조,양면 8도,250g 아트지,단면 4도,무광코팅,Voca Smart,,,, 464 , 464
+4,210*297,재단,80g 미색모조,단면 1도,,,,M3 수능 Workbook 답지,, 110 ,,, 110
+5,297*420,무선제본,120g 스노우,양면 4도,,,,표에 없는 규격,,,, 40 , 40
+"""
+
+
+def _xlsx(build) -> bytes:
+    wb = Workbook()
+    build(wb)
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def additional_xlsx(rows, extra_sheets=1) -> bytes:
+    def build(wb):
+        for i in range(extra_sheets):     # 앞쪽 시트는 지난 발주 — 읽지 않아야 한다
+            old = wb.active if i == 0 else wb.create_sheet(f"old{i}")
+            old.append([]); old.append(["분원명", "교       재       명", "부수"]); old.append(["송파", "지난 교재", 999])
+        ws = wb.create_sheet("이번")
+        ws.append([])
+        ws.append(["분원명", "교       재       명", "부수"])
+        for r in rows:
+            ws.append(list(r))
+        ws.append(["계", None, f"=SUM(C3:C{2 + len(rows)})"])
+    return _xlsx(build)
+
+
+def initial_xlsx(campuses, table) -> bytes:
+    def build(wb):
+        ws = wb.active
+        ws.append(["2027년 1분기 그루북 인쇄교재 분원별 소요량"])
+        ws.append([None, "교        재        명", *campuses, "계", "비                고"])
+        for name, qtys in table:
+            ws.append(["=ROW()-2", name, *qtys, None, "25부식 묶음"])
+        ws.append([None, "계"])
+    return _xlsx(build)
+
+
+@pytest.fixture
+def books():
+    return parse_book_file(BOOK_CSV.encode("utf-8-sig"), "교재정보.csv")
+
+
+@pytest.fixture
+def settings(books):
+    s = build_seed_settings()
+    s["quarterly_slots"] = [{"id": "s271", "year": 2027, "quarter": 1, "books": books}]
+    return validate_settings(s)
+
+
+@pytest.fixture
+def client(settings):
+    settings_store.save_settings(settings)
+    return TestClient(app)
+
+
+# ───────── 교재정보 파일 ─────────
+
+def test_parse_book_csv(books):
+    assert [b["name"] for b in books][:2] == ["E4 Heracules Winter Coach", "Essay Workbook 4E"]
+    b = books[0]
+    assert (b["size"], b["binding"], b["inner_paper"], b["inner_print"]) == ("210*297", "무선제본", "80g 미색모조", "양면 2도")
+    assert (b["mono"], b["insert"], b["color"], b["pages"]) == (96, None, None, 96)
+    assert books[3]["cover_paper"] == "" and books[3]["coating"] == ""
+
+
+def test_parse_book_xlsx_in_order_sheet_layout(books):
+    """머리글이 7행에 있는 발주서 양식도 받는다 (합계 행에서 끝)."""
+    def build(wb):
+        ws = wb.active
+        ws["A1"] = "그루북 최선 2027년 1분기 교재 제작 요청서"
+        ws.cell(7, 1, "NO"); ws.cell(7, 9, "교재명")
+        ws.append([1, "210*297", "무선제본", "80g 미색모조", "양면 2도", "250g 아트지", "단면 4도", "무광코팅", "A 교재", None, 96, None, None, 96])
+        ws.append(["합계"])
+        ws.append([9, "", "", "", "", "", "", "", "합계 아래는 무시"])
+    out = parse_book_file(_xlsx(build), "양식.xlsx")
+    assert [b["name"] for b in out] == ["A 교재"] and out[0]["pages"] == 96
+
+
+@pytest.mark.parametrize("csv_text, needle", [
+    ("a,b,c\n1,2,3\n", "교재명"),
+    (BOOK_CSV + "6,210*297,,,,,,,voca  smart,,,,,10\n", "교재명이 같습니다"),
+    (BOOK_CSV.replace(" 464 , 464", " 많음 , 464"), "4도"),
+])
+def test_parse_book_file_errors(csv_text, needle):
+    with pytest.raises(BookFileError) as e:
+        parse_book_file(csv_text.encode("utf-8"), "x.csv")
+    assert any(needle in m for m in e.value.errors)
+
+
+def test_find_book_ignores_spaces_and_case_and_suggests(books):
+    index = book_index(books)
+    assert find_book("  voca   SMART ", index)["name"] == "Voca Smart"
+    assert find_book("Voca Smarts", index) is None
+    assert suggest("Essay Workbok 4E", books)[0] == "Essay Workbook 4E"
+    assert suggest("전혀 다른 이름", books) == []
+
+
+# ───────── 단가 ─────────
+
+@pytest.mark.parametrize("pages, expected", [
+    (99, 99 * 37 + 1000), (100, 100 * 48), (199, 199 * 48), (200, 200 * 42), (399, 399 * 42), (400, 400 * 37),
+    (1001, None), (0, None),
+])
+def test_quote_page_tiers_for_two_color(settings, pages, expected):
+    book = {"size": "210×297", "inner_paper": "80g 미색모조", "inner_print": "양면2도", "pages": pages}
+    assert quote(book, settings["quarterly_price_rules"]) == expected
+
+
+def test_quote_other_tables(settings, books):
+    rules = settings["quarterly_price_rules"]
+    by = {b["name"]: b for b in books}
+    assert quote(by["Essay Workbook 4E"], rules) == 76 * 58 + 1000        # 100g 양면 8도 1~99쪽
+    assert quote(by["Voca Smart"], rules) == 464 * 36 + 1200              # 148 규격
+    assert quote(by["M3 수능 Workbook 답지"], rules) == 110 * 53            # 단면 1도
+    assert quote(by["표에 없는 규격"], rules) is None
+    assert quote({"size": "210 x 278", "inner_paper": "100g 뉴플러스(백색)", "inner_print": "양면 8도", "pages": 120}, rules) == 120 * 58
+
+
+def test_quote_first_match_wins(settings):
+    rules = [{"id": "x", "sizes": [], "papers": [], "prints": [], "page_min": None, "page_max": None, "rate": 1, "base": 7},
+             *settings["quarterly_price_rules"]]
+    assert quote({"size": "210*297", "inner_paper": "80g 미색모조", "inner_print": "양면 2도", "pages": 96}, rules) == 103
+
+
+# ───────── 주소록 약칭 ─────────
+
+def test_campus_resolved_by_name_or_alias(settings):
+    index = campus_index(settings["address_book"])
+    assert resolve("송파", index)["name"] == "송파캠퍼스"
+    assert resolve("하남", index)["name"] == resolve("강동 하남", index)["name"] == "강동하남캠퍼스"
+    assert resolve("대치\n본원", index)["name"] == "대치본원"
+    assert resolve("없는분원", index) is None
+
+
+def test_alias_validation():
+    s = build_seed_settings()
+    s["address_book"][0]["aliases"] = [" 대치 ", "", "대치", "대치본원"]
+    assert validate_settings(s)["address_book"][0]["aliases"] == ["대치"]
+    s["address_book"][1]["aliases"] = ["송파"]           # 송파캠퍼스의 약칭과 겹침
+    with pytest.raises(SettingsValidationError) as e:
+        validate_settings(s)
+    assert "약칭" in str(e.value)
+
+
+def test_v4_settings_get_aliases_and_quarterly_rules():
+    s = build_seed_settings()
+    s["schema_version"] = 4
+    for a in s["address_book"]:
+        del a["aliases"]
+    del s["quarterly_slots"], s["quarterly_price_rules"]
+    settings_store._write_atomic(settings_store.settings_path(), s)
+    loaded = settings_store.load_settings()
+    assert loaded["schema_version"] == 5
+    by = {a["name"]: a["aliases"] for a in loaded["address_book"]}
+    assert by["송파캠퍼스"] == ["송파"] and by["강동하남캠퍼스"] == ["하남", "강동하남"] and by["대치본원"] == []
+    assert len(loaded["quarterly_price_rules"]) == 10 and loaded["quarterly_slots"] == []
+    loaded["quarterly_price_rules"] = []                 # 관리자가 비운 표는 다시 채우지 않는다
+    assert settings_store.save_settings(loaded)["quarterly_price_rules"] == []
+
+
+def test_slot_validation(settings):
+    s = copy.deepcopy(settings)
+    s["quarterly_slots"].append({"id": "other", "year": 2027, "quarter": 1, "books": []})
+    with pytest.raises(SettingsValidationError) as e:
+        validate_settings(s)
+    assert "2027년 1분기" in str(e.value)
+
+
+# ───────── 발주 엑셀 ─────────
+
+def test_parse_additional_reads_last_sheet_until_total():
+    data = additional_xlsx([("송파", "Voca Smart", 10), ("일산", "Voca Smart", 5), ("송파", "Essay Workbook 4E", 3)], extra_sheets=2)
+    rows = parse_order_file(data, "추가.xlsx", "additional")
+    assert [(r.campus, r.book, r.qty) for r in rows] == [("송파", "Voca Smart", 10), ("일산", "Voca Smart", 5), ("송파", "Essay Workbook 4E", 3)]
+
+
+def test_parse_initial_matrix():
+    data = initial_xlsx(["대치\n본원", "송파", "일산"], [("Voca Smart", [None, 200, 140]), ("Essay Workbook 4E", [40, 0, 10])])
+    rows = parse_order_file(data, "최초.xlsx", "initial")
+    assert [(r.campus, r.book, r.qty) for r in rows] == [
+        ("송파", "Voca Smart", 200), ("일산", "Voca Smart", 140), ("대치본원", "Essay Workbook 4E", 40), ("일산", "Essay Workbook 4E", 10)]
+
+
+@pytest.mark.parametrize("kind, maker, needle", [
+    ("initial", lambda: additional_xlsx([("송파", "Voca Smart", 1)]), "최초발주 양식"),
+    ("additional", lambda: initial_xlsx(["송파"], [("Voca Smart", [1])]), "추가발주 양식"),
+    ("additional", lambda: additional_xlsx([("송파", "Voca Smart", "열 부")]), "부수"),
+    ("additional", lambda: additional_xlsx([]), "발주 내용이 없습니다"),
+    ("", lambda: additional_xlsx([("송파", "Voca Smart", 1)]), "발주 유형"),
+])
+def test_parse_order_file_errors(kind, maker, needle):
+    with pytest.raises(BookFileError) as e:
+        parse_order_file(maker(), "x.xlsx", kind)
+    assert any(needle in m for m in e.value.errors)
+
+
+# ───────── scan / generate ─────────
+
+ROWS = [("송파", "E4 Heracules Winter Coach", 10), ("일산", "e4 heracules  winter coach", 5),
+        ("일산", "Voca Smart", 20), ("송파", "Essay Workbook 4E", 8)]
+
+
+def _req(rows=ROWS, **kw) -> service.GenerateIn:
+    data = {"slot_id": "s271", "received_date": "2026-12-18", "due_date": "2026-12-22", "campus_text": "송파, 일산",
+            "rows": [{"campus": c, "book": b, "qty": q} for c, b, q in rows]}
+    data.update(kw)
+    return service.GenerateIn.model_validate(data)
+
+
+def test_scan_reports_matches_candidates_and_prices(settings):
+    data = additional_xlsx([*ROWS, ("없는분원", "Essay Workbok 4E", 2)])
+    out = service.scan(data, "추가.xlsx", "additional", "s271", settings)
+    assert {c["raw"]: c["name"] for c in out["campuses"]} == {"송파": "송파캠퍼스", "일산": "일산캠퍼스", "없는분원": None}
+    by = {b["raw"]: b for b in out["books"]}
+    assert by["e4 heracules  winter coach"]["matched"] == "E4 Heracules Winter Coach"
+    assert by["Essay Workbok 4E"]["matched"] is None and by["Essay Workbok 4E"]["candidates"][0] == "Essay Workbook 4E"
+    prices = {b["name"]: b["auto_price"] for b in out["slot_books"]}
+    assert prices["E4 Heracules Winter Coach"] == 96 * 37 + 1000 and prices["표에 없는 규격"] is None
+    assert len(out["rows"]) == 5
+
+
+def test_scan_needs_slot(settings):
+    with pytest.raises(service.QuarterlyOrderError):
+        service.scan(additional_xlsx(ROWS), "x.xlsx", "additional", "없는슬롯", settings)
+
+
+def test_generate_workbook_contents(settings):
+    xlsx, filename = service.generate(_req(), settings)
+    assert filename.startswith("분기발주서_") and filename.endswith(".xlsx")
+    wb = load_workbook(BytesIO(xlsx))
+    assert wb.sheetnames == ["발주서", "납품서_송파캠퍼스", "납품서_일산캠퍼스"]
+
+    ws = wb["발주서"]
+    assert "A1:O1" in {str(m) for m in ws.merged_cells.ranges}
+    assert ws["A1"].value == "그루북 최선 2027년 1분기 교재 제작 요청서"
+    assert ws["C2"].value == datetime(2026, 12, 18) and ws["C3"].value == datetime(2026, 12, 22)
+    assert ws["C2"].number_format == 'mm"월"\\ dd"일"'
+    assert ws["C4"].value == "송파, 일산" and ws["C5"].value == "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
+    assert [ws.cell(7, c).value for c in (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15)] == [
+        "NO", "규격", "제본", "내지", "표지", "코팅", "교재명", "발주수량", "1도", "청간지", "4도", "페이지합계", "덩이수"]
+    # 처음 나온 순서, 분원 합산, 등록된 교재명
+    assert [(ws.cell(r, 9).value, ws.cell(r, 10).value) for r in (8, 9, 10)] == [
+        ("E4 Heracules Winter Coach", 15), ("Voca Smart", 20), ("Essay Workbook 4E", 8)]
+    assert [ws.cell(8, c).value for c in range(1, 9)] == [1, "210*297", "무선제본", "80g 미색모조", "양면 2도", "250g 아트지", "단면 4도", "무광코팅"]
+    assert (ws["K8"].value, ws["N8"].value, ws["O8"].value) == (96, "=K8+L8+M8", None)
+    assert ws["A11"].value == "합계" and ws["J11"].value == "=SUM(J8:J10)" and ws["N11"].value == "=SUM(N8:N10)"
+    assert ws.max_column == 15                      # P열(=J*N, /8000) 없음
+
+    note = wb["납품서_일산캠퍼스"]
+    assert note["C3"].value == datetime(2026, 12, 22) and note["C5"].value == "일산캠퍼스"
+    assert [note.cell(9, c).value for c in range(2, 8)] == ["no", "제품명", "수량", "페이지", "단가", "금액"]
+    assert [note.cell(10, c).value for c in range(2, 8)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=D10*F10"]
+    assert [note.cell(11, c).value for c in range(3, 7)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
+    assert note["C12"].value is None and note["B15"].value == "합계"      # 5줄 틀
+    assert note["D15"].value == "=SUM(D10:D14)" and note["G15"].value == "=SUM(G10:G14)"
+    assert note["B17"].value.startswith("인수처 주소 : ") and note["B18"].value.startswith("인수 담당자 : ")
+
+    cached = load_workbook(BytesIO(xlsx), data_only=True)
+    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산캠퍼스"]["G10"].value == 5 * (96 * 37 + 1000)
+
+
+def test_generate_uses_typed_price_and_book_map(settings):
+    rows = [("송파", "Essay Workbok 4E", 3), ("송파", "표에 없는 규격", 2)]
+    req = _req(rows, book_map={"Essay Workbok 4E": "Essay Workbook 4E"}, prices={"Essay Workbook 4E": "5,000", "표에 없는 규격": 1234})
+    wb = load_workbook(BytesIO(service.generate(req, settings)[0]))
+    note = wb["납품서_송파캠퍼스"]
+    assert [(note.cell(r, 3).value, note.cell(r, 6).value) for r in (10, 11)] == [("Essay Workbook 4E", 5000), ("표에 없는 규격", 1234)]
+    assert wb["발주서"]["I8"].value == "Essay Workbook 4E"
+
+
+def test_generate_blocks_on_any_problem(settings):
+    rows = [("송파", "모르는 교재", 3), ("없는분원", "Voca Smart", 1), ("송파", "표에 없는 규격", 2), ("송파", "Voca Smart", 0)]
+    with pytest.raises(service.QuarterlyOrderError) as e:
+        service.generate(_req(rows, campus_text=" ", due_date=""), settings)
+    errors = e.value.errors
+    assert "'모르는 교재' 교재명을 찾을 수 없어서 다음으로 진행할 수 없습니다." in errors
+    assert any("'없는분원' 분원" in m for m in errors)
+    assert any("'표에 없는 규격' 의 단가" in m for m in errors)
+    assert any("부수" in m for m in errors) and any("납기일자" in m for m in errors) and any("납품학원" in m for m in errors)
+
+
+def test_generate_rejects_bad_typed_price(settings):
+    with pytest.raises(service.QuarterlyOrderError) as e:
+        service.generate(_req(prices={"Voca Smart": ""}), settings)
+    assert e.value.errors == ["'Voca Smart' 의 단가를 입력해 주세요 (1 이상의 숫자)."]
+
+
+def test_many_books_grow_delivery_rows(settings):
+    s = copy.deepcopy(settings)
+    s["quarterly_slots"][0]["books"] = [{"name": f"교재 {i}", "size": "210*297", "inner_paper": "80g 미색모조",
+                                         "inner_print": "양면 2도", "mono": 96, "pages": 96} for i in range(12)]
+    s = validate_settings(s)
+    wb = load_workbook(BytesIO(service.generate(_req([("송파", f"교재 {i}", i + 1) for i in range(12)]), s)[0]))
+    note = wb["납품서_송파캠퍼스"]
+    assert note["B22"].value == "합계" and note["D22"].value == "=SUM(D10:D21)"
+
+
+# ───────── API ─────────
+
+def test_page_and_menu(client):
+    res = client.get("/quarterly-order")
+    assert res.status_code == 200 and "분기발주서" in res.text and "/static/js/quarterly_order.js" in res.text
+    assert 'href="/quarterly-order"' in client.get("/").text
+    assert "분기발주서 교재정보" in client.get("/order-settings").text
+
+
+def test_api_slots_and_parse_books(client):
+    data = client.get("/api/quarterly-order/slots").json()
+    assert data["slots"] == [{"id": "s271", "year": 2027, "quarter": 1, "label": "2027년 1분기", "count": 5}] and data["today"]
+    res = client.post("/api/quarterly-order/parse-books", files={"file": ("b.csv", BOOK_CSV.encode("utf-8"), "text/csv")})
+    assert res.status_code == 200 and len(res.json()["books"]) == 5
+    res = client.post("/api/quarterly-order/parse-books", files={"file": ("b.csv", b"a,b\n1,2\n", "text/csv")})
+    assert res.status_code == 422 and res.json()["errors"]
+
+
+def test_api_scan_then_generate(client):
+    files = {"file": ("추가.xlsx", additional_xlsx([*ROWS, ("송파", "Essay Workbok 4E", 2)]), "application/octet-stream")}
+    res = client.post("/api/quarterly-order/scan", files=files, data={"slot_id": "s271", "kind": "additional"})
+    assert res.status_code == 200
+    scan = res.json()
+    body = {"slot_id": "s271", "received_date": "2026-12-18", "due_date": "2026-12-22", "campus_text": "송파, 일산",
+            "rows": scan["rows"], "book_map": {}, "prices": {}}
+    res = client.post("/api/quarterly-order/generate", json=body)
+    assert res.status_code == 422
+    assert res.json()["errors"] == ["'Essay Workbok 4E' 교재명을 찾을 수 없어서 다음으로 진행할 수 없습니다."]
+
+    body["book_map"] = {"Essay Workbok 4E": "Essay Workbook 4E"}
+    res = client.post("/api/quarterly-order/generate", json=body)
+    assert res.status_code == 200 and "filename*=UTF-8''" in res.headers["content-disposition"]
+    wb = load_workbook(BytesIO(res.content))
+    assert wb["발주서"]["J10"].value == 10           # Essay Workbook 4E: 8 + 2
+
+
+def test_api_scan_errors(client):
+    files = {"file": ("최초.xlsx", additional_xlsx(ROWS), "application/octet-stream")}
+    res = client.post("/api/quarterly-order/scan", files=files, data={"slot_id": "s271", "kind": "initial"})
+    assert res.status_code == 422 and "최초발주 양식" in res.json()["errors"][0]
