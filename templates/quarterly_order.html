@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>분기발주서 - 그루북</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    .qo-row-missing td { background: var(--danger-soft); }
+    .qo-missing-msg { color: var(--danger); font-weight: 600; font-size: 13px; margin: 0 0 6px; text-align: left; }
+    .qo-cands { display: flex; flex-wrap: wrap; gap: 6px; }
+    .qo-chosen { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .qo-campus-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+    .qo-campus-list li { font-size: 13px; padding: 4px 10px; border: 1px solid var(--border, #e5e7eb); border-radius: 999px; background: #fff; }
+    .qo-campus-list li.missing { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); font-weight: 600; }
+    .qo-picker-list { max-height: 50vh; overflow-y: auto; margin: 10px 0 18px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; }
+    .qo-picker-list button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--border, #e5e7eb); background: #fff; cursor: pointer; font-size: 14px; }
+    .qo-picker-list button:last-child { border-bottom: 0; }
+    .qo-picker-list button:hover { background: var(--primary-soft); }
+    .qo-picker-list small { display: block; color: var(--text-muted, #6b7280); margin-top: 2px; }
+    .qo-price { width: 110px; text-align: right; }
+    .qo-price.cell-error { border-color: var(--danger); background: var(--danger-soft); }
+  </style>
+</head>
+<body>
+  {% set active = 'quarterly_order' %}
+  <div class="app">
+  {% include "_sidebar.html" %}
+  <div class="content">
+  <div class="container container-wide">
+    <header>
+      <h1 class="logo">분기발주서</h1>
+    </header>
+    <main>
+      <section class="banding-section">
+        <p class="section-title">기본 정보</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="slotSelect">분기</label>
+            <select id="slotSelect"></select>
+            <p class="hint" id="slotHint"></p>
+          </div>
+          <div class="field">
+            <span class="field-label">발주 유형</span>
+            <div class="radio-group">
+              <label><input type="radio" name="kind" value="additional" checked> 추가발주</label>
+              <label><input type="radio" name="kind" value="initial"> 최초발주</label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="receivedDate">접수일자</label>
+            <input id="receivedDate" type="date">
+          </div>
+          <div class="field">
+            <label for="dueDate">납기일자</label>
+            <input id="dueDate" type="date">
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="campusText">납품학원 (발주서에 그대로 적힙니다)</label>
+            <input id="campusText" type="text" placeholder="예: 송파, 일산, 수지">
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="orderFile">발주 엑셀 (.xlsx)</label>
+            <input id="orderFile" type="file" accept=".xlsx">
+            <p class="hint" id="kindHint"></p>
+          </div>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn-primary" id="scanBtn" disabled>발주 엑셀 확인</button>
+        </div>
+      </section>
+
+      <section class="banding-section" id="errorSection" style="display:none;">
+        <p class="section-title">진행할 수 없습니다</p>
+        <ul class="issue-list" id="errorList"></ul>
+      </section>
+
+      <section class="banding-section" id="reviewSection" style="display:none;">
+        <p class="section-title">분원 <span class="hint" style="display:inline;margin-left:8px;" id="campusCount"></span></p>
+        <ul class="qo-campus-list" id="campusList"></ul>
+        <ul class="issue-list" id="campusErrors" style="margin-bottom:16px;"></ul>
+
+        <p class="section-title">교재 <span class="hint" style="display:inline;margin-left:8px;" id="bookCount"></span></p>
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="data-table">
+            <thead><tr><th>#</th><th style="min-width:260px;">발주 엑셀의 교재명</th><th style="min-width:320px;">등록된 교재</th><th>발주수량</th><th>페이지</th><th>단가</th></tr></thead>
+            <tbody id="bookBody"></tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:10px;">단가는 공통설정의 분기발주서 단가정보로 계산한 값입니다. 이 화면에서 고친 단가는 이번 파일에만 적용됩니다.</p>
+        <div class="page-actions">
+          <span class="hint" id="readyHint" style="margin-right:auto;"></span>
+          <button type="button" class="btn-primary" id="generateBtn" disabled>분기발주서 생성</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  </div>
+  </div>
+
+  <script src="/static/js/order_common.js?v={{ asset_v() }}"></script>
+  <script src="/static/js/quarterly_order.js?v={{ asset_v() }}"></script>
+</body>
+</html>
