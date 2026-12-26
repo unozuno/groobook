@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 1. **포장전표 생성**: Parses Excel files, generates print-ready A4 PDF packaging slips
 2. **청구서 메일 발송**: Parses billing Excel filenames, looks up campus emails, sends via Gmail SMTP
 3. **공통발주서**: Form-driven generation of a 발주서 (purchase order) sheet plus 납품서 (delivery note) sheets in one xlsx, with an admin settings page for option lists, defaults and the campus address book
+4. **분기발주서**: Upload a campus order Excel (추가발주 list / 최초발주 matrix) → one 발주서 sheet + one 납품서 sheet per campus, using per-quarter book specs and a price table kept in 공통설정
 
 ## Running the App
 
@@ -21,7 +22,7 @@ uvicorn main:app --reload
 
 Server runs at `http://127.0.0.1:8000`. There are no build or lint commands.
 
-**Tests** (공통발주서 only):
+**Tests** (공통발주서 · 분기발주서):
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q
@@ -115,6 +116,30 @@ User confirms in a modal → generate (download) → POST /api/order-form/reflec
 
 Modes: `order` (registered type), `blank_order` (빈 발주서, free-text spec), `blank_delivery` (UI '납품서', delivery sheet only; the 납품학원 field is always called 납품학원, not 수령자). `order_type: multi` adds a per-campus distribution matrix → one 납품서 sheet per campus (`납품서_{캠퍼스}`), 발주수량 = column sums.
 
+### Request Flow — 분기발주서 (two-step, stateless)
+
+```
+Admin first: /order-settings → 분기발주서 교재정보 탭 → 분기 슬롯 추가 → 교재정보 엑셀/csv 업로드
+  → POST /api/quarterly-order/parse-books (parse only) → slot.books in page state → [저장] (PUT /api/order-settings)
+/quarterly-order → GET /api/quarterly-order/slots (slots + today)
+  → POST /api/quarterly-order/scan (multipart: file, slot_id, kind=additional|initial)
+      processors/quarterly_order/parse_orders.py → rows [(분원, 교재명, 부수)]
+      → campuses (name/alias match), books (match + difflib candidates), slot_books (with auto_price)
+  → browser: user fixes unmatched 교재명 (candidate buttons / 전체보기 popup) and may edit 단가
+  → POST /api/quarterly-order/generate {slot_id, dates, campus_text, rows, book_map, prices}
+      service.build_doc() re-validates everything → 422 {errors} or 200 xlsx (builder.build_workbook)
+```
+- The server keeps **no state between scan and generate**: the browser sends the scanned `rows` back. `generate` never trusts the scan and blocks (no file) on any error: unknown 교재명 (`'○○' 교재명을 찾을 수 없어서 다음으로 진행할 수 없습니다.`), 분원 not in the address book by 캠퍼스명 or 약칭, missing/≤0 단가, bad 부수, missing dates/납품학원.
+- **Order files** (`.xlsx`, always the **last sheet**, header on row 2, data from row 3): 추가발주 = A 분원명 · B 교재명 · C 부수 until the `계` row; 최초발주 = 교재명 column + one column per 분원 up to the `계` column (line breaks inside header cells removed), rows until `계`; blank/0 cells = no order. A header that does not fit the chosen kind is an error.
+- **교재정보 file** (`books.parse_book_file`, xlsx or csv utf-8/cp949): same columns as the 발주서 table (NO·규격·제본·내지 2·표지 2·코팅·교재명·발주수량·1도·청간지·4도·페이지합계). The header row is found by the `교재명` cell (must be column I), so both a row-1 table and the row-7 발주서 layout work; reading stops at `합계`. Uploading replaces the slot's books. Duplicate names in a slot are an error.
+- **Matching**: `models.norm_text` (NFC, all whitespace removed, case-insensitive) for 교재명, 분원명 and price conditions; `norm_size` also treats `×`/`x`/`*` alike.
+- **Settings (schema v5)**: `address_book[].aliases` (약칭, unique across the whole book incl. names; v4→v5 fills `quarterly_order/seed.SEED_ALIASES` for known campuses), `quarterly_slots[{id, year, quarter, books}]` ((year, quarter) unique), `quarterly_price_rules[{sizes, papers, prints, page_min, page_max, rate, base}]` — 단가 = 페이지합계 × rate + base, **first matching rule wins**, empty list = any; seeded only when the key is missing. Edited in 공통설정 tabs '분기발주서 교재정보' (book table is read-only; re-upload to change) and '분기발주서 단가정보'. 초기값으로 되돌리기 also clears the slots.
+- **Output** (`builder.py`, layout from `newtaskasset/분기발주서sample.xlsx`, git-untracked):
+  - `발주서`: A1:O1 title `그루북 최선 {year}년 {quarter}분기 교재 제작 요청서` (from the slot), rows 2–5 접수일자/납기일자 (date value, format `mm"월" dd"일"`) / 납품학원 (free text typed by the user) / 포장 (fixed text), header row 7, books from row 8 in **first-appearance order of the order file** with quantities summed over campuses and the **registered** 교재명, 합계 row with SUMs. Only columns A–O: the sample's P column (`=J*N`) and `/8000` cell are intentionally omitted, 덩이수 (O) stays blank, no yellow fills. N = `=K+L+M` when the registered parts add up to 페이지합계, else the registered number.
+  - `납품서_{주소록 캠퍼스명}` (official name, not the alias; sheets in address-book order; campuses resolving to the same entry are merged): B–G table (no·제품명·수량·페이지·단가·금액 `=D*F`), 납품일 = 납기일자, rows per `xlsx_builder.delivery_row_count` (5/10/n), address/contact from the address book (no external VLOOKUPs).
+  - One 단가 per 교재 for every campus: typed in the review screen > auto quote. Saved through `xlsx_builder.workbook_bytes` (cached formula values injected).
+- Download name is a placeholder: `분기발주서_{random 8 hex}.xlsx` (naming rule undecided). Nothing is archived or reflected to other files.
+
 ### State Management
 
 All task state lives in two in-memory dicts in `main.py` (`tasks`, `email_scans`). State is lost on server restart. Do **not** run with `--workers > 1` (multi-process would break shared state). 공통발주서 settings are file-backed (`data/order_settings.json`) behind a module lock with atomic replace.
@@ -147,7 +172,12 @@ All task state lives in two in-memory dicts in `main.py` (`tasks`, `email_scans`
 | `templates/order_settings.html` + `static/js/order_settings.js` | Admin settings UI (types, options/defaults, messages, address book, export/import/reset) |
 | `static/js/order_common.js` | Shared helpers: combobox, confirm modal, toast, blob download |
 | `processors/order_form/desktop_paths.py` / `workbook_io.py` / `reflect.py` | Desktop & target-file lookup; safe in-place editing of existing xlsx; invoice-sheet / marketing-row reflection |
-| `tests/` | pytest suite for 공통발주서 (compute, validation, naming, builder, settings store, API, reflect); `tests/xlsx_fixtures.py` builds fake invoice/marketing workbooks, `sample/참조*.xlsx` tests run only when present |
+| `processors/quarterly_order/models.py` / `seed.py` | 분기발주서 settings schema (book, slot, price rule), text normalizers; seed price table and campus aliases |
+| `processors/quarterly_order/books.py` / `parse_orders.py` | 교재정보 file parser, book lookup + similar-name suggestions; 추가발주/최초발주 order file parsers |
+| `processors/quarterly_order/pricing.py` / `campuses.py` | Price quote from `quarterly_price_rules`; 분원명 → address-book entry by name or alias |
+| `processors/quarterly_order/builder.py` / `service.py` | 발주서 + 납품서 sheet writers; `scan` / `build_doc` / `generate` |
+| `templates/quarterly_order.html` + `static/js/quarterly_order.js` | 분기발주서 작성 UI (upload → review with candidates / 전체보기 popup / editable 단가 → download) |
+| `tests/` | pytest suite for 공통발주서 and 분기발주서 (`test_quarterly_order.py`) (compute, validation, naming, builder, settings store, API, reflect); `tests/xlsx_fixtures.py` builds fake invoice/marketing workbooks, `sample/참조*.xlsx` tests run only when present |
 
 ## Excel Parsing Conventions
 
