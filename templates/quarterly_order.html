@@ -18,6 +18,9 @@
     .qo-picker-list button:last-child { border-bottom: 0; }
     .qo-picker-list button:hover { background: var(--primary-soft); }
     .qo-picker-list small { display: block; color: var(--text-muted, #6b7280); margin-top: 2px; }
+    .qo-grid { grid-template-columns: repeat(2, 1fr); }   /* 1행 분기·발주 유형 / 2행 접수일자·납기일자 / 3행 발주 엑셀 */
+    .qo-grid .qo-wide { grid-column: 1 / -1; }
+    @media (max-width: 900px) { .qo-grid { grid-template-columns: 1fr; } }
     .qo-price { width: 110px; text-align: right; }
     .qo-price.cell-error { border-color: var(--danger); background: var(--danger-soft); }
   </style>
@@ -34,7 +37,7 @@
     <main>
       <section class="banding-section">
         <p class="section-title">기본 정보</p>
-        <div class="form-grid">
+        <div class="form-grid qo-grid">
           <div class="field">
             <label for="slotSelect">분기</label>
             <select id="slotSelect"></select>
@@ -56,7 +59,7 @@
             <input id="dueDate" type="date">
           </div>
           <input id="campusText" type="hidden">   <!-- 납품학원: 발주 엑셀 확인 시 자동 입력 (화면에 보이지 않음) -->
-          <div class="field" style="grid-column: span 2;">
+          <div class="field qo-wide">
             <label for="orderFile">발주 엑셀 (.xlsx)</label>
             <input id="orderFile" type="file" accept=".xlsx">
             <p class="hint" id="kindHint"></p>
