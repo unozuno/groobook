@@ -271,7 +271,7 @@ def test_generate_workbook_contents(settings):
     assert ws.max_column == 15                      # P열(=J*N, /8000) 없음
 
     note = wb["납품서_일산"]
-    assert note["C3"].value == datetime(2026, 12, 22) and note["C5"].value == "일산캠퍼스"
+    assert note["C3"].value == datetime(2026, 12, 22) and note["C5"].value == "일산"
     assert [note.cell(9, c).value for c in range(2, 8)] == ["no", "제품명", "수량", "페이지", "단가", "금액"]
     assert [note.cell(10, c).value for c in range(2, 8)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=D10*F10"]
     assert [note.cell(11, c).value for c in range(3, 7)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]

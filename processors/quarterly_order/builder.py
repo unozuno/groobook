@@ -64,10 +64,10 @@ class NoteLine:
 @dataclass
 class CampusNote:
     """분원 한 곳의 납품서."""
-    campus: str                 # 수령자 칸에 적는 주소록 정식 캠퍼스명
+    campus: str                 # 주소록 정식 캠퍼스명
     address: str = ""
     contact: str = ""
-    sheet_label: str = ""       # 시트명에 쓰는 약칭 (없으면 campus)
+    sheet_label: str = ""       # 시트명과 수령자 칸에 쓰는 약칭 (없으면 campus)
     lines: list[NoteLine] = field(default_factory=list)
 
 
@@ -167,7 +167,7 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote) -> None:
     _set(ws, 3, 3, doc.due_date, font=F12B, border=BOTTOM_MED, fmt=DATE_FMT)
 
     _set(ws, 5, 2, "수령자", font=F12B, align=VCENTER, border=THIN_BOX)
-    _set(ws, 5, 3, note.campus, font=F12B, border=THIN_BOX)
+    _set(ws, 5, 3, note.sheet_label or note.campus, font=F12B, border=THIN_BOX)
     _set(ws, 5, 6, "공급자", font=F12B, border=THIN_BOX)
     _set(ws, 5, 7, "그루북", font=F12B, border=THIN_BOX)
 
