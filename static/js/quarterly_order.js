@@ -171,6 +171,8 @@
       return;
     }
     state.scan = data;
+    // 납품학원 = 발주 엑셀에서 1부 이상 발주한 분원 (엑셀에 적힌 이름, 쉼표로 구분). 이후 직접 고칠 수 있다.
+    $('campusText').value = data.campuses.map(c => c.raw).join(', ');
     for (const b of data.books) if (b.matched) setBook(b.raw, b.matched);
     renderReview();
     $('reviewSection').scrollIntoView({ block: 'start', behavior: 'smooth' });
