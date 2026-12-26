@@ -740,6 +740,7 @@ header {
 
 /* ── 공통발주서: 공용 폼 요소 ── */
 .container-wide { max-width: 1200px; }
+.container-full { max-width: none; padding: 28px 16px 48px; }   /* 사이드바 옆 본문을 좌우 여백 거의 없이 끝까지 (설정 화면) */
 
 .page-actions {
   display: flex;
