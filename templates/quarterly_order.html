@@ -87,12 +87,24 @@
             <tbody id="bookBody"></tbody>
           </table>
         </div>
-        <p class="hint" style="margin-top:10px;">단가는 설정 → 분기발주서 → 단가표로 계산한 값입니다. 이 화면에서 고친 단가는 이번 파일에만 적용됩니다.</p>
-        <div class="page-actions">
-          <span class="hint" id="readyHint" style="margin-right:auto;"></span>
-          <button type="button" class="btn-primary" id="generateBtn" disabled>분기발주서 생성</button>
-        </div>
+        <p class="hint" style="margin-top:10px;">단가 칸을 <b>비워 두면</b> 설정 → 분기발주서 → 단가표로 계산한 자동 단가(칸 안의 회색 숫자)가 적용됩니다. 직접 입력한 단가는 이번 파일에만 적용되며(아래 '수정됨' 표시), 칸을 비우면 자동 단가로 돌아갑니다.</p>
       </section>
+
+      <!-- 생성 후 파일 반영 (작업이 늘어나면 체크박스를 이 섹션에 추가) -->
+      <section class="banding-section" id="reflectSection" style="display:none;">
+        <p class="section-title">생성 후 파일에 반영 <span class="hint" style="display:inline;font-weight:500;margin-left:6px;">(바탕화면에서 접수일자의 연·월로 견적서를, 납기일자의 월로 발주집계 파일을 찾습니다)</span></p>
+        <div class="msg-checks">
+          <label><input type="checkbox" id="reflectEstimate" checked> 견적서 파일(매출청구서_내신교재)에 납품서 시트를 붙이고 수량·금액 집계</label>
+          <label><input type="checkbox" id="reflectSummary" checked> 발주집계 파일의 '기타집계' 시트에 입력</label>
+        </div>
+        <p class="hint" id="estimateHint">파일이 있는 PC에서 서버를 실행할 때만 반영됩니다. 반영 전 원본은 자동으로 백업됩니다.</p>
+      </section>
+
+      <div class="btn-row" id="generateRow" style="display:none;">
+        <span class="hint" id="readyHint" style="margin-right:auto;"></span>
+        <button type="button" class="btn-primary" id="generateBtn" disabled>분기발주서 생성</button>
+      </div>
+      <ul class="issue-list reflect-report" id="reflectReport"></ul>
     </main>
   </div>
   </div>

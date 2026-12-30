@@ -174,7 +174,7 @@ def test_v4_settings_get_aliases_and_quarterly_rules():
     del s["quarterly_slots"], s["quarterly_price_rules"]
     settings_store._write_atomic(settings_store.settings_path(), s)
     loaded = settings_store.load_settings()
-    assert loaded["schema_version"] == 5
+    assert loaded["schema_version"] == 7
     by = {a["name"]: a["aliases"] for a in loaded["address_book"]}
     assert by["송파캠퍼스"] == ["송파"] and by["강동하남캠퍼스"] == ["하남", "강동하남"] and by["대치본원"] == []
     assert len(loaded["quarterly_price_rules"]) == 10 and loaded["quarterly_slots"] == []
@@ -303,10 +303,19 @@ def test_generate_blocks_on_any_problem(settings):
     assert any("부수" in m for m in errors) and any("납기일자" in m for m in errors) and any("납품학원" in m for m in errors)
 
 
-def test_generate_rejects_bad_typed_price(settings):
+@pytest.mark.parametrize("typed", ["abc", "0", -5])
+def test_generate_rejects_bad_typed_price(settings, typed):
     with pytest.raises(service.QuarterlyOrderError) as e:
-        service.generate(_req(prices={"Voca Smart": ""}), settings)
+        service.generate(_req(prices={"Voca Smart": typed}), settings)
     assert e.value.errors == ["'Voca Smart' 의 단가를 입력해 주세요 (1 이상의 숫자)."]
+
+
+@pytest.mark.parametrize("blank", ["", "  ", None])
+def test_blank_typed_price_falls_back_to_auto_quote(settings, blank):
+    doc = service.build_doc(_req(prices={"Voca Smart": blank}), settings)
+    line = next(l for n in doc.notes for l in n.lines if l.name == "Voca Smart")
+    assert line.price == quote(next(b for b in settings["quarterly_slots"][0]["books"] if b["name"] == "Voca Smart"),
+                               settings["quarterly_price_rules"])
 
 
 def test_many_books_grow_delivery_rows(settings):

@@ -137,17 +137,21 @@ def snapshot(wb) -> dict:
 
 
 def compare_snapshots(before: dict, after: dict, allowed: Optional[dict] = None,
-                      new_sheets: Optional[list] = None, expected: Optional[dict] = None) -> list[str]:
+                      new_sheets: Optional[list] = None, expected: Optional[dict] = None,
+                      order_after: Optional[list] = None) -> list[str]:
     """수정 전·후 스냅샷 차이를 문제 목록으로 돌려준다.
     allowed: {시트명: {셀 좌표}} — 이 셀들의 변경(값·서식)은 허용.
     new_sheets: 끝에 새로 생겨야 하는 시트 이름 목록.
     expected: {시트명: 함수} — 수정 전 시트 스냅샷을 '의도한 변경(예: 줄 삽입)이 적용된 모습'으로 바꾸는 함수.
-              이 시트는 바뀐 모습과 비교한다 (allowed 의 셀은 여전히 비교에서 제외)."""
+              이 시트는 바뀐 모습과 비교한다 (allowed 의 셀은 여전히 비교에서 제외).
+    order_after: 저장 후 기대하는 시트 순서 — 새 시트를 중간에 끼워 넣을 때. 주지 않으면 '기존 순서 + new_sheets'."""
     allowed = allowed or {}
     new_sheets = new_sheets or []
     problems: list[str] = []
 
-    expected_order = before["order"] + new_sheets
+    expected_order = list(order_after) if order_after is not None else before["order"] + new_sheets
+    if order_after is not None and sorted(expected_order) != sorted(before["order"] + new_sheets):
+        problems.append(f"기대 시트 순서가 기존 시트·새 시트와 맞지 않습니다: {expected_order}")
     if after["order"] != expected_order:
         problems.append(f"시트 구성이 예상과 다릅니다: 예상 {expected_order}, 실제 {after['order']}")
     if after["external_links"] != before["external_links"]:
@@ -360,7 +364,8 @@ def inject_cached_values(path: Path, values: dict) -> int:
 
 def safe_save(wb, path: Path, before: dict, allowed: Optional[dict] = None,
               new_sheets: Optional[list] = None, expected: Optional[dict] = None,
-              cached: Optional[dict] = None, shifted_sheets: Optional[dict] = None) -> Path:
+              cached: Optional[dict] = None, shifted_sheets: Optional[dict] = None,
+              order_after: Optional[list] = None) -> Path:
     """검증을 통과했을 때만 원본을 교체한다. 백업 파일 경로를 돌려준다.
     cached: {시트명: {셀: 숫자}} — 새로 쓴 수식 셀의 계산값 (inject_cached_values 참고)."""
     check_writable(path)
@@ -380,7 +385,7 @@ def safe_save(wb, path: Path, before: dict, allowed: Optional[dict] = None,
             raise WorkbookIOError("저장 결과 파일 구조 검사에 실패해 원본을 그대로 두었습니다: " + " / ".join(broken[:3]))
         reloaded = open_workbook(tmp)
         try:
-            problems = compare_snapshots(before, snapshot(reloaded), allowed, new_sheets, expected)
+            problems = compare_snapshots(before, snapshot(reloaded), allowed, new_sheets, expected, order_after)
         finally:
             reloaded.close()
         if problems:

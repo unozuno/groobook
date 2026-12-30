@@ -166,7 +166,9 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
     rules = settings.get("quarterly_price_rules", [])
     prices: dict[str, int] = {}
     for name in order_qty:
-        price = _parse_price(req.prices[name]) if name in req.prices else quote(books[name], rules)
+        typed = req.prices.get(name)       # 비우면(None·'') 단가표로 계산한 자동 단가를 쓴다
+        blank = typed is None or (isinstance(typed, str) and not typed.strip())
+        price = quote(books[name], rules) if blank else _parse_price(typed)
         if price is None:
             errors.append(f"'{name}' 의 단가를 입력해 주세요 (1 이상의 숫자).")
         else:
@@ -185,6 +187,29 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
                                 aliases[0] if aliases else campus, lines))
     return QuarterlyDoc(slot["year"], slot["quarter"], received, due, campus_text,
                         [OrderLine(books[n], order_qty[n]) for n in order_names], notes)
+
+
+class ReflectTargets(BaseModel):
+    estimate: bool = True      # 견적서 파일: 납품서 시트 붙이기 + 수량·금액 집계
+    summary: bool = True       # 발주집계 파일: '기타집계' 시트에 한 줄씩 입력
+
+
+class ReflectIn(GenerateIn):
+    """POST /api/quarterly-order/reflect 본문 = generate 본문 + targets + dry_run."""
+    targets: ReflectTargets = Field(default_factory=ReflectTargets)
+    dry_run: bool = True
+
+
+def reflect(req: ReflectIn, settings: dict) -> dict:
+    """생성 후 파일 반영 (dry_run 이면 계획만). 견적서·발주집계는 서로 독립적으로 처리한다."""
+    from processors.quarterly_order import estimate, summary   # 저장 도구(openpyxl)는 필요할 때만 불러온다
+    doc = build_doc(req, settings)
+    items = []
+    if req.targets.estimate:
+        items += estimate.reflect(doc, settings, req.dry_run).as_dict()["items"]
+    if req.targets.summary:
+        items += summary.reflect(doc, settings, req.dry_run).as_dict()["items"]
+    return {"items": items}
 
 
 def generate(req: GenerateIn, settings: dict) -> tuple[bytes, str]:

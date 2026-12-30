@@ -1277,3 +1277,6 @@ header {
 .price-note.manual { color: #b45309; font-weight: 600; }
 .price-note.edited { color: #dc2626; font-weight: 700; }
 .data-table input.price-auto::placeholder { color: #374151; opacity: 1; }
+
+/* 분기발주서 단가 칸 (공통발주서와 같은 .price-note / .price-auto 사용) */
+.qo-price-cell .qo-price { width: 120px; }

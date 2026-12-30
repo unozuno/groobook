@@ -15,7 +15,7 @@ from processors.order_form.desktop_paths import norm_name
 from processors.order_form.seed import SCHEMA_VERSION, SEED_BLANK_TYPES, build_seed_settings
 from processors.order_form.seed_prices import SEED_DELIVERY_RULES, SEED_PRICE_RULES
 from processors.order_form.settings_models import SettingsValidationError, validate_settings
-from processors.quarterly_order.seed import SEED_ALIASES, SEED_QUARTERLY_PRICE_RULES
+from processors.quarterly_order.seed import SEED_ALIASES, SEED_CAMPUS_ORDER, SEED_QUARTERLY_PRICE_RULES
 
 SETTINGS_FILENAME = "order_settings.json"
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -113,6 +113,12 @@ def migrate(data: dict) -> dict:
     data["schema_version"] = SCHEMA_VERSION
     if "quarterly_price_rules" not in data:   # 키가 없을 때만 (관리자가 비운 [] 는 존중)
         data["quarterly_price_rules"] = copy.deepcopy(SEED_QUARTERLY_PRICE_RULES)
+    if version < 7:                           # v6→v7: 견적서 경로 설정 폐기 (접수일자의 연·월로 파일을 찾는다)
+        for slot in data.get("quarterly_slots") or []:
+            if isinstance(slot, dict):
+                slot.pop("estimate_path", None)
+    if "quarterly_campus_order" not in data:  # v5→v6: 견적서 납품처 순서 (비운 [] 는 존중)
+        data["quarterly_campus_order"] = list(SEED_CAMPUS_ORDER)
     if "price_rules" not in data:   # 키 자체가 없을 때만 (관리자가 비운 [] 는 존중)
         data["price_rules"] = copy.deepcopy(SEED_PRICE_RULES)
     elif version < 3 and not any(r.get("type_id") == "delivery" for r in data["price_rules"]):

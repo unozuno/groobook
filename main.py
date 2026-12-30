@@ -447,6 +447,17 @@ async def quarterly_order_scan(file: UploadFile = File(...), slot_id: str = Form
     return JSONResponse(result)
 
 
+@app.post("/api/quarterly-order/reflect")
+async def quarterly_order_reflect(req: quarterly_service.ReflectIn):
+    """납품서를 견적서 파일에 반영 (dry_run=true 면 계획만). 입력 오류는 generate 와 같은 422."""
+    settings = settings_store.load_settings()
+    try:
+        result = quarterly_service.reflect(req, settings)
+    except quarterly_service.QuarterlyOrderError as e:
+        return _quarterly_errors(e.errors)
+    return JSONResponse(result)
+
+
 @app.post("/api/quarterly-order/generate")
 async def quarterly_order_generate(req: quarterly_service.GenerateIn):
     settings = settings_store.load_settings()

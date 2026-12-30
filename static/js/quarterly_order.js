@@ -1,6 +1,6 @@
 /* 분기발주서 작성 페이지: 발주 엑셀 확인(scan) → 교재명·단가 확인 → 생성(generate) */
 (() => {
-  const { esc, fetchJson, postJson, toast, confirmDialog, filenameFromDisposition, downloadBlob, parseInt0 } = OF;
+  const { esc, fetchJson, postJson, toast, confirmDialog, choiceDialog, planItemsHtml, filenameFromDisposition, downloadBlob, parseInt0 } = OF;
   const $ = id => document.getElementById(id);
 
   const KIND_HINT = {
@@ -12,13 +12,33 @@
     slots: [],
     scan: null,       // 서버 scan 결과
     bookMap: {},      // 발주 엑셀의 교재명 → 등록된 교재명
-    prices: {},       // 등록된 교재명 → 단가(입력 문자열)
+    prices: {},       // 등록된 교재명 → 직접 입력한 단가(문자열). 비어 있으면 자동 단가를 쓴다
     busy: false,
   };
 
   const kind = () => document.querySelector('input[name="kind"]:checked').value;
   const slotBook = name => state.scan.slot_books.find(b => b.name === name) || null;
   const priceOk = v => { const p = parseInt0(v); return p.ok && p.value > 0; };
+  const autoPrice = name => { const b = state.scan && slotBook(name); return b && b.auto_price != null ? b.auto_price : null; };
+  /** 공통발주서와 같은 안내: 자동 단가 / 수정됨 (자동 N) / 자동 단가와 같음 / 직접 입력 필요 */
+  function priceNote(name) {
+    const typed = String(state.prices[name] ?? '').trim();
+    const auto = autoPrice(name);
+    if (auto == null) return typed === '' ? { text: '직접 입력 필요', kind: 'manual' } : { text: '', kind: '' };
+    if (typed === '' ) return { text: '자동 단가', kind: 'auto' };
+    const v = priceOk(typed) ? parseInt0(typed).value : null;
+    if (v == null) return { text: '', kind: '' };
+    return v !== auto ? { text: `수정됨 (자동 ${auto.toLocaleString()})`, kind: 'edited' } : { text: '자동 단가와 같음', kind: 'auto' };
+  }
+
+  /** 칸이 비어 있으면 자동 단가가 적용된다. 값을 적었다면 올바른 숫자여야 한다. */
+  const priceState = name => {
+    const typed = String(state.prices[name] ?? '').trim();
+    const auto = autoPrice(name);
+    if (typed === '') return { ok: auto != null, effective: auto, custom: false };
+    const ok = priceOk(typed);
+    return { ok, effective: ok ? parseInt0(typed).value : null, custom: ok && typed.replace(/,/g, '') !== String(auto) };
+  };
 
   // ───────────── 기본 정보 ─────────────
   function renderSlots() {
@@ -38,7 +58,7 @@
     state.scan = null;
     state.bookMap = {};
     state.prices = {};
-    $('reviewSection').style.display = 'none';
+    for (const id of ['reviewSection', 'reflectSection', 'generateRow']) $(id).style.display = 'none';
     $('errorSection').style.display = 'none';
   }
 
@@ -52,10 +72,7 @@
   // ───────────── 확인 화면 ─────────────
   function setBook(raw, name) {
     state.bookMap[raw] = name;
-    if (!(name in state.prices)) {
-      const b = slotBook(name);
-      state.prices[name] = b && b.auto_price != null ? String(b.auto_price) : '';
-    }
+    if (!(name in state.prices)) state.prices[name] = '';
   }
 
   function renderCampuses() {
@@ -92,13 +109,16 @@
           <button type="button" class="btn-small" data-all="1">다시 고르기</button></div>`;
       }
       const price = name ? (state.prices[name] ?? '') : '';
+      const ps = name ? priceState(name) : null;
+      const auto = name ? autoPrice(name) : null;
+      const note = name ? priceNote(name) : null;
       return `<tr data-i="${i}" class="${name ? '' : 'qo-row-missing'}">
         <td class="idx">${i + 1}</td>
         <td style="text-align:left;">${esc(b.raw)}</td>
         <td style="text-align:left;">${cell}</td>
         <td style="text-align:right;">${b.qty.toLocaleString()}</td>
         <td style="text-align:right;">${reg && reg.pages != null ? reg.pages.toLocaleString() : ''}</td>
-        <td>${name ? `<input type="text" class="num qo-price${priceOk(price) ? '' : ' cell-error'}" data-price="${esc(name)}" value="${esc(price)}" inputmode="numeric" placeholder="직접 입력">` : ''}</td>
+        <td class="qo-price-cell">${name ? `<input type="text" class="num qo-price${ps.ok ? '' : ' cell-error'}${price.trim() === '' && auto != null ? ' price-auto' : ''}" data-price="${esc(name)}" value="${esc(price)}" inputmode="numeric" placeholder="${auto != null ? auto.toLocaleString() : '직접 입력'}"><small class="price-note ${note.kind}">${esc(note.text)}</small>` : ''}</td>
       </tr>`;
     }).join('');
   }
@@ -108,10 +128,10 @@
     const todo = [];
     const noCampus = s.campuses.filter(c => !c.name).length;
     const noBook = s.books.filter(b => !state.bookMap[b.raw]).length;
-    const noPrice = new Set(s.books.map(b => state.bookMap[b.raw]).filter(n => n && !priceOk(state.prices[n]))).size;
+    const noPrice = new Set(s.books.map(b => state.bookMap[b.raw]).filter(n => n && !priceState(n).ok)).size;
     if (noCampus) todo.push(`주소록에 없는 분원 ${noCampus}곳`);
     if (noBook) todo.push(`찾을 수 없는 교재명 ${noBook}종`);
-    if (noPrice) todo.push(`단가가 비어 있는 교재 ${noPrice}종`);
+    if (noPrice) todo.push(`단가를 확인할 교재 ${noPrice}종 (단가표에 없거나 잘못 입력됨)`);
     $('readyHint').textContent = todo.length ? `남은 확인: ${todo.join(' · ')}` : '모든 확인이 끝났습니다.';
     $('generateBtn').disabled = state.busy || todo.length > 0;
   }
@@ -120,7 +140,7 @@
     renderCampuses();
     renderBooks();
     syncReady();
-    $('reviewSection').style.display = '';
+    for (const id of ['reviewSection', 'reflectSection', 'generateRow']) $(id).style.display = '';
   }
 
   /** 그 분기에 등록된 교재 전체에서 하나를 고르는 팝업. resolve(교재명 | null) */
@@ -178,31 +198,91 @@
     $('reviewSection').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
-  async function generate() {
+  function requestBody() {
     const s = state.scan;
     const used = new Set(s.books.map(b => state.bookMap[b.raw]));
-    const body = {
+    return {
       slot_id: s.slot.id,
       received_date: $('receivedDate').value,
       due_date: $('dueDate').value,
       campus_text: $('campusText').value,
       rows: s.rows,
       book_map: state.bookMap,
-      prices: Object.fromEntries(Object.entries(state.prices).filter(([n]) => used.has(n))),
+      // 비워 둔 교재는 보내지 않는다 → 서버가 단가표로 계산한 자동 단가를 쓴다
+      prices: Object.fromEntries(Object.entries(state.prices).filter(([n, v]) => used.has(n) && String(v).trim() !== '')),
     };
-    state.busy = true; syncReady();
-    const res = await postJson('/api/quarterly-order/generate', body);
-    state.busy = false; syncReady();
-    if (!res.ok) {
-      let data = null;
-      try { data = await res.json(); } catch { /* 본문 없음 */ }
-      const errors = (data && data.errors) || ['분기발주서를 만들지 못했습니다.'];
-      await confirmDialog({ title: '진행할 수 없습니다', items: errors.map(m => ({ level: 'error', message: m })), okText: '확인', cancelText: '닫기' });
-      return;
-    }
+  }
+
+  async function readJson(res) {
+    try { return await res.json(); } catch { return null; }
+  }
+
+  async function showBlocking(data, fallback) {
+    const errors = (data && data.errors) || [(data && typeof data.detail === 'string' && data.detail) || fallback];
+    await confirmDialog({ title: '진행할 수 없습니다', items: errors.map(m => ({ level: 'error', message: m })), okText: '확인', cancelText: '닫기' });
+  }
+
+  const TARGET_LABEL = { estimate: '견적서', summary: '발주집계' };
+  const toPlanItems = items => items.map(i => ({ status: i.status, title: `[${TARGET_LABEL[i.target] || i.target}] ${i.campus}`, message: i.message, file: i.file }));
+  const selectedTargets = () => ({ estimate: $('reflectEstimate').checked, summary: $('reflectSummary').checked });
+
+  /** 엑셀 생성·다운로드. 성공하면 true. */
+  async function download() {
+    const res = await postJson('/api/quarterly-order/generate', requestBody());
+    if (!res.ok) { await showBlocking(await readJson(res), '분기발주서를 만들지 못했습니다.'); return false; }
     const filename = filenameFromDisposition(res.headers.get('Content-Disposition')) || '분기발주서.xlsx';
     downloadBlob(await res.blob(), filename);
     toast(`'${filename}' 을(를) 내려받았습니다.`);
+    return true;
+  }
+
+  async function generate() {
+    $('reflectReport').innerHTML = '';
+    state.busy = true; syncReady();
+    try {
+      const targets = selectedTargets();
+      if (!targets.estimate && !targets.summary) { await download(); return; }
+
+      // 1) 파일 반영 계획 확인 (파일을 바꾸지 않음)
+      let plan;
+      try {
+        const res = await postJson('/api/quarterly-order/reflect', { ...requestBody(), targets, dry_run: true });
+        const data = await readJson(res);
+        if (!res.ok) { await showBlocking(data, '파일 반영 계획을 확인하지 못했습니다.'); return; }
+        plan = data.items || [];
+      } catch { toast('서버 연결에 실패했습니다.', 'error'); return; }
+
+      const okCount = plan.filter(i => i.status === 'ok').length;
+      const choice = await choiceDialog({
+        title: '파일 반영 확인',
+        message: okCount
+          ? `분기발주서를 생성한 뒤 아래 ${okCount}건을 바탕화면 파일에 반영합니다. 반영 전 원본은 자동으로 백업됩니다.`
+          : '반영할 수 있는 항목이 없습니다. 분기발주서 파일만 생성할 수 있습니다.',
+        items: toPlanItems(plan),
+        buttons: [
+          { label: '취소', value: 'cancel' },
+          { label: '파일만 생성', value: 'file' },
+          { label: '반영하고 생성', value: 'reflect', primary: true, disabled: okCount === 0 },
+        ],
+      });
+      if (choice !== 'file' && choice !== 'reflect') return;
+
+      // 2) 생성·다운로드 → 3) 반영
+      if (!(await download()) || choice !== 'reflect') return;
+      try {
+        const res = await postJson('/api/quarterly-order/reflect', { ...requestBody(), targets, dry_run: false });
+        const data = await readJson(res);
+        const items = res.ok && data ? toPlanItems(data.items || [])
+          : [{ status: 'error', title: '파일 반영', message: (data && (data.errors || [])[0]) || '파일에 반영하지 못했습니다.' }];
+        $('reflectReport').innerHTML = planItemsHtml(items);
+        if (items.some(i => i.status === 'error')) toast('파일에 반영하지 못한 항목이 있습니다. 결과를 확인해 주세요.', 'error');
+        else if (items.some(i => i.status === 'done')) toast('파일에 반영했습니다.');
+      } catch {
+        $('reflectReport').innerHTML = planItemsHtml([{ status: 'error', title: '파일 반영', message: '서버 연결에 실패했습니다.' }]);
+      }
+    } finally {
+      state.busy = false; syncReady();
+    }
   }
 
   // ───────────── 이벤트 ─────────────
@@ -232,10 +312,14 @@
       if (!inp.dataset.price) return;
       state.prices[inp.dataset.price] = inp.value;
       // 같은 교재로 바꾼 줄이 여러 개면 단가 칸도 함께 맞춘다
+      const ps = priceState(inp.dataset.price);
       for (const other of $('bookBody').querySelectorAll('input[data-price]')) {
         if (other.dataset.price !== inp.dataset.price) continue;
         if (other !== inp) other.value = inp.value;
-        other.classList.toggle('cell-error', !priceOk(inp.value));
+        other.classList.toggle('cell-error', !ps.ok);
+        other.classList.toggle('price-auto', String(inp.value).trim() === '' && autoPrice(inp.dataset.price) != null);
+        const small = other.parentElement.querySelector('.price-note');
+        if (small) { const nt = priceNote(inp.dataset.price); small.textContent = nt.text; small.className = 'price-note ' + nt.kind; }
       }
       syncReady();
     });

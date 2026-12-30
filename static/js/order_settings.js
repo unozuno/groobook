@@ -666,6 +666,49 @@
   }
 
   // ───────────── 기타 ─────────────
+  // ───────────── 분기발주서 기타 (견적서 납품처 순서) ─────────────
+  function renderQMisc() {
+    const order = state.settings.quarterly_campus_order;
+    $('qOrderList').innerHTML = order.map((m, i) => `<div class="option-row" style="margin-bottom:6px;">
+        <span style="width:24px;text-align:right;color:var(--text-faint);font-size:12px;">${i + 1}</span>
+        <input type="text" value="${esc(m)}" data-qord="${i}" style="padding:7px 10px;font-size:14px;">
+        <button type="button" class="icon-btn" data-qoact="up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>▲</button>
+        <button type="button" class="icon-btn" data-qoact="down" data-i="${i}" ${i === order.length - 1 ? 'disabled' : ''}>▼</button>
+        <button type="button" class="icon-btn danger" data-qoact="del" data-i="${i}" title="삭제">✕</button>
+      </div>`).join('') || '<p class="hint">등록된 납품처가 없습니다. 순서가 없으면 새 분원 시트는 맨 끝에 붙습니다.</p>';
+  }
+
+  function bindQMisc() {
+    $('qOrderList').addEventListener('input', e => {
+      const inp = e.target;
+      if (inp.dataset.qord == null) return;
+      const order = state.settings.quarterly_campus_order;
+      order[Number(inp.dataset.qord)] = inp.value;
+      const counts = {};
+      for (const m of order) { const k = m.trim(); counts[k] = (counts[k] || 0) + 1; }
+      for (const el of $('qOrderList').querySelectorAll('input[data-qord]')) el.classList.toggle('dup', el.value.trim() !== '' && counts[el.value.trim()] > 1);
+      markDirty();
+    });
+    $('qOrderList').addEventListener('click', async e => {
+      const btn = e.target.closest('[data-qoact]');
+      if (!btn) return;
+      const i = Number(btn.dataset.i);
+      const order = state.settings.quarterly_campus_order;
+      if (btn.dataset.qoact === 'del') {
+        const ok = await confirmDialog({ title: '납품처 삭제', message: `'${order[i]}' 을(를) 순서에서 뺄까요?`, okText: '삭제', danger: true });
+        if (!ok) return;
+        order.splice(i, 1);
+      } else if (!move(order, i, btn.dataset.qoact === 'up' ? -1 : 1)) return;
+      markDirty(); renderQMisc();
+    });
+    $('addQOrderBtn').addEventListener('click', () => {
+      state.settings.quarterly_campus_order.push('');
+      markDirty(); renderQMisc();
+      const inputs = $('qOrderList').querySelectorAll('input[data-qord]');
+      inputs[inputs.length - 1]?.focus();
+    });
+  }
+
   function renderMisc() {
     $('multiLabel').value = state.settings.multi_label;
     $('desktopDir').value = state.settings.desktop_dir || '';
@@ -681,7 +724,7 @@
   // ───────────── 탭 (1차 탭 + 하위 탭) ─────────────
   const TAB_GROUPS = [
     { id: 'order', label: '공통발주서', tabs: [['types', '제작 종류'], ['messages', '전달사항 문구'], ['prices', '단가표']] },
-    { id: 'quarterly', label: '분기발주서', tabs: [['qbooks', '교재정보'], ['qprices', '단가표']] },
+    { id: 'quarterly', label: '분기발주서', tabs: [['qbooks', '교재정보'], ['qprices', '단가표'], ['qmisc', '기타']] },
     { id: 'common', label: '공통', tabs: [['addresses', '주소록'], ['misc', '기타']] },
   ];
   const lastSub = {};   // 1차 탭별로 마지막에 본 하위 탭
@@ -749,6 +792,9 @@
       if (![r.page_min, r.page_max, r.base].every(isCount)) problems.push(`${where}: 페이지·기본 금액은 0 이상의 숫자여야 합니다.`);
       if (r.page_min != null && r.page_max != null && r.page_min > r.page_max) problems.push(`${where}: 페이지 시작이 끝보다 큽니다.`);
     });
+    const qOrder = s.quarterly_campus_order.map(m => m.trim());
+    if (qOrder.some(m => !m)) problems.push('분기발주서 납품처 순서에 빈 줄이 있습니다.');
+    if (new Set(qOrder).size !== qOrder.length) problems.push('분기발주서 납품처 순서에 같은 이름이 두 번 있습니다.');
     if (!s.multi_label.trim()) problems.push('다중 발주 표기 문구가 비어 있습니다.');
     return problems;
   }
@@ -768,6 +814,7 @@
     renderPrices();
     renderQSlots();
     renderQPrices();
+    renderQMisc();
     renderMisc();
   }
 
@@ -868,6 +915,7 @@
     bindPrices();
     bindQSlots();
     bindQPrices();
+    bindQMisc();
     await load();
   }
 

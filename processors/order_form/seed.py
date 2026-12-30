@@ -8,9 +8,9 @@ import copy
 
 from processors.order_form.fields import FIELD_IDS, ITEM_DEFAULT_KEYS
 from processors.order_form.seed_prices import SEED_PRICE_RULES
-from processors.quarterly_order.seed import SEED_ALIASES, SEED_QUARTERLY_PRICE_RULES
+from processors.quarterly_order.seed import SEED_ALIASES, SEED_CAMPUS_ORDER, SEED_QUARTERLY_PRICE_RULES
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 
 DEFAULT_MULTI_LABEL = "다중"
 
@@ -272,4 +272,5 @@ def build_seed_settings() -> dict:
         "price_rules": SEED_PRICE_RULES,
         "quarterly_slots": [],
         "quarterly_price_rules": SEED_QUARTERLY_PRICE_RULES,
+        "quarterly_campus_order": SEED_CAMPUS_ORDER,
     })

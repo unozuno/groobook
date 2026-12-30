@@ -161,6 +161,12 @@ class OrderSettings(BaseModel):
     # 분기발주서: 분기별 교재정보 묶음과 단가정보 표
     quarterly_slots: list[QuarterlySlot] = Field(default_factory=list)
     quarterly_price_rules: list[QuarterlyPriceRule] = Field(default_factory=list)
+    quarterly_campus_order: list[str] = Field(default_factory=list)   # 견적서 납품처 순서
+
+    @field_validator("quarterly_campus_order")
+    @classmethod
+    def _campus_order(cls, v):
+        return _strip_unique(v, "분기발주서 납품처 순서")
 
     @field_validator("desktop_dir")
     @classmethod
