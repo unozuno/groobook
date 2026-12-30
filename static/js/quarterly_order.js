@@ -290,6 +290,7 @@
     for (const el of [$('slotSelect'), $('orderFile'), ...document.querySelectorAll('input[name="kind"]')]) {
       el.addEventListener('change', () => { clearReview(); syncScanBtn(); });
     }
+    OF.enableFileDrop($('orderDrop'), $('orderFile'), '.xlsx');
     $('scanBtn').addEventListener('click', scan);
     $('generateBtn').addEventListener('click', generate);
 

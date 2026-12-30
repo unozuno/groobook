@@ -202,6 +202,37 @@ window.OF = (() => {
     return { ok: true, value: n };
   }
 
+  /** 파일을 끌어다 놓아 <input type=file> 에 넣는다. 놓으면 input 의 change 이벤트가 발생하므로 기존 핸들러가 그대로 동작한다.
+   *  zone: 드롭 영역(다시 그려지지 않는 요소), accept: '.xlsx,.csv' 처럼 확장자 목록. 여러 개를 놓으면 첫 번째만 쓴다. */
+  function enableFileDrop(zone, input, accept) {
+    const exts = String(accept || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    zone.addEventListener('dragover', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();                       // 기본 동작을 막아야 drop 이 발생하고 브라우저가 파일을 열지 않는다
+      e.dataTransfer.dropEffect = 'copy';
+      zone.classList.add('drag-over');
+    });
+    zone.addEventListener('dragleave', e => {
+      if (!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
+    });
+    zone.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (!file) return;
+      if (exts.length && !exts.some(x => file.name.toLowerCase().endsWith(x))) {
+        toast(`${exts.join(' · ')} 파일만 올릴 수 있습니다. (${file.name})`, 'error');
+        return;
+      }
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+
   return { esc, fetchJson, postJson, filenameFromDisposition, downloadBlob, fillDatalist,
-           makeCombobox, debounce, toast, confirmDialog, choiceDialog, checklistDialog, planItemsHtml, uid, isBlank, parseInt0 };
+           makeCombobox, enableFileDrop, debounce, toast, confirmDialog, choiceDialog, checklistDialog, planItemsHtml, uid, isBlank, parseInt0 };
 })();

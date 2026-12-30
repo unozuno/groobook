@@ -533,6 +533,7 @@
         <button type="button" class="btn-small primary" data-qact="upload">교재정보 엑셀 올리기</button>
         <button type="button" class="btn-small danger" data-qact="del">분기 삭제</button>
       </div>
+      <div class="qo-drop qo-drop-box">교재정보 파일(.xlsx / .csv)을 여기로 끌어다 놓아도 됩니다</div>
       <p class="hint" style="margin:0 0 10px;line-height:1.7;">
         분기발주서 발주서 시트의 표와 같은 양식(.xlsx 또는 .csv)을 올립니다: NO · 규격 · 제본 · 내지(용지, 색도) · 표지(용지, 색도) · 코팅 · 교재명 · 발주수량(비움) · 1도 · 청간지 · 4도 · 페이지합계.<br>
         파일을 올리면 이 분기의 교재가 <b>모두 새 파일 내용으로 바뀝니다</b>. 위의 [저장]을 눌러야 반영됩니다.
@@ -582,10 +583,12 @@
       state.settings.quarterly_slots.splice(state.settings.quarterly_slots.indexOf(s), 1);
       markDirty(); renderQSlots();
     });
+    OF.enableFileDrop($('qSlotEditor'), $('qBookFile'), '.xlsx,.csv');   // 편집 영역은 다시 그려져도 요소가 유지된다
     $('qBookFile').addEventListener('change', async e => {
       const file = e.target.files[0];
       e.target.value = '';
       const s = selectedSlot();
+      if (file && !s) { toast('먼저 [+ 분기 추가]로 분기를 만들어 주세요.', 'error'); return; }
       if (!file || !s) return;
       const fd = new FormData();
       fd.append('file', file);
