@@ -71,33 +71,40 @@ def statuses(res):
     return [(i["campus"], i["status"]) for i in res["items"]]
 
 
-def test_rows_written_per_campus_with_book_columns(qsettings, desk):
+def test_rows_written_per_book_from_order_sheet(qsettings, desk):
     res = run(qsettings)
-    assert statuses(res) == [("송파", "done"), ("일산", "done")]
-    assert [i["detail"] for i in res["items"]] == ["6~7행", "8행"] and res["items"][0]["backup"]
+    assert statuses(res) == [("송파 외 1", "done")]                      # 발주서의 맨 앞 분원 + 외 N
+    assert res["items"][0]["detail"] == "6~8행" and res["items"][0]["backup"]
     ws = load_workbook(desk / "발주집계(12월).xlsx")["기타집계"]
     row = lambda r: [ws.cell(r, c).value for c in range(1, 18)]
     due = datetime(2026, 12, 22)
-    assert row(6) == [due, "송파", None, "교재", "210*297", "무선제본", "80g 미색모조", 1, None, "E4 Heracules Winter Coach", 1, 10, 96, None, None, 96, None]
-    assert row(7) == [due, "송파", None, "교재", "210*297", "무선제본", "100g 백색모조", 2, None, "Essay Workbook 4E", 2, 8, None, None, 76, 76, None]
-    assert row(8) == [due, "일산", None, "교재", "148*202", "무선제본", "80g 미색모조", 3, None, "Voca Smart", 3, 20, None, None, 464, 464, None]
+    # 교재 NO 순서, 수량은 분원 합산 (E4 10 · Essay 8 · Voca 20)
+    assert row(6) == [due, "송파 외 1", None, "교재", "210*297", "무선제본", "80g 미색모조", 1, None, "E4 Heracules Winter Coach", 1, 10, 96, None, None, 96, None]
+    assert row(7) == [due, "송파 외 1", None, "교재", "210*297", "무선제본", "100g 백색모조", 2, None, "Essay Workbook 4E", 2, 8, None, None, 76, 76, None]
+    assert row(8) == [due, "송파 외 1", None, "교재", "148*202", "무선제본", "80g 미색모조", 3, None, "Voca Smart", 3, 20, None, None, 464, 464, None]
     assert "월" in ws["A6"].number_format
     cached = load_workbook(desk / "발주집계(12월).xlsx", data_only=True)["기타집계"]
     assert cached["L5"].value == 38 and cached["P5"].value == 96 + 76 + 464
 
 
+@pytest.mark.parametrize("text,label", [("송파", "송파"), ("송파, 일산", "송파 외 1"), (" 대치본원 ,송파캠퍼스, 중계캠퍼스 ", "대치본원 외 2"), ("", "")])
+def test_campus_label(text, label):
+    from processors.quarterly_order.summary import campus_label
+    assert campus_label(text) == label
+
+
 def test_dry_run_changes_nothing(qsettings, desk):
     before = (desk / "발주집계(12월).xlsx").read_bytes()
     res = run(qsettings, dry_run=True)
-    assert statuses(res) == [("송파", "ok"), ("일산", "ok")] and "6~7행에 2건" in res["items"][0]["message"]
+    assert statuses(res) == [("송파 외 1", "ok")] and "6~8행에 3건" in res["items"][0]["message"]
     assert (desk / "발주집계(12월).xlsx").read_bytes() == before
 
 
 def test_month_file_follows_due_date_not_received_date(qsettings, desk):
     build_summary_file(desk / "발주집계(01월).xlsx")                        # 0 채움 이름도 찾는다
     res = run(qsettings, received_date="2026-12-30", due_date="2027-01-04")
-    assert statuses(res) == [("송파", "done"), ("일산", "done")] and "발주집계(01월)" in res["items"][0]["file"]
-    assert load_workbook(desk / "발주집계(01월).xlsx")["기타집계"]["B6"].value == "송파"
+    assert statuses(res) == [("송파 외 1", "done")] and "발주집계(01월)" in res["items"][0]["file"]
+    assert load_workbook(desk / "발주집계(01월).xlsx")["기타집계"]["B6"].value == "송파 외 1"
     assert load_workbook(desk / "발주집계(12월).xlsx")["기타집계"]["B6"].value is None
 
 
@@ -106,9 +113,9 @@ def test_uses_first_free_block_and_always_appends_duplicates(qsettings, desk):
     res = run(qsettings, rows=[("일산", "Voca Smart", 20)])
     assert res["items"][0]["detail"] == "8행"
     res = run(qsettings)                                                       # 3줄 필요 → 8행 한 칸으로는 모자라 10행부터
-    assert [i["detail"] for i in res["items"]] == ["10~11행", "12행"]
+    assert [i["detail"] for i in res["items"]] == ["10~12행"]
     res = run(qsettings)                                                       # 같은 발주를 다시 넣어도 건너뛰지 않는다
-    assert [i["status"] for i in res["items"]] == ["done", "done"] and res["items"][0]["detail"] == "13~14행"
+    assert [i["status"] for i in res["items"]] == ["done"] and res["items"][0]["detail"] == "13~15행"
     ws = load_workbook(desk / "발주집계(12월).xlsx")["기타집계"]
     assert ws["J9"].value == "지난 교재" and ws["J8"].value == "Voca Smart"
 
@@ -116,7 +123,7 @@ def test_uses_first_free_block_and_always_appends_duplicates(qsettings, desk):
 def test_problems_are_errors(qsettings, desk):
     (desk / "발주집계(12월).xlsx").rename(desk / "발주집계(11월).xlsx")
     res = run(qsettings, dry_run=True)
-    assert statuses(res) == [("-", "error")] and "발주집계 파일을 찾을 수 없습니다" in res["items"][0]["message"]
+    assert statuses(res) == [("송파 외 1", "error")] and "발주집계 파일을 찾을 수 없습니다" in res["items"][0]["message"]
     (desk / "발주집계(11월).xlsx").rename(desk / "발주집계(12월).xlsx")
     lock = desk / "~$발주집계(12월).xlsx"
     lock.write_bytes(b"x")
@@ -152,9 +159,9 @@ def test_real_sample_summary_file_appends_after_last_row(qsettings, desk):
     import shutil
     shutil.copyfile(SAMPLE, desk / "발주집계(12월).xlsx")
     res = run(qsettings)
-    assert statuses(res) == [("송파", "done"), ("일산", "done")]
+    assert statuses(res) == [("송파 외 1", "done")]
     assert wio.check_package_integrity(desk / "발주집계(12월).xlsx") == []
     ws = load_workbook(desk / "발주집계(12월).xlsx")["기타집계"]
     start = int(res["items"][0]["detail"].split("~")[0])
-    assert start > 214 and ws.cell(start, 4).value == "교재" and ws.cell(start, 2).value == "송파"
+    assert start > 214 and ws.cell(start, 4).value == "교재" and ws.cell(start, 2).value == "송파 외 1"
     assert ws.cell(start - 1, 10).value == "Essay Workbook 6A"                 # 기존 마지막 줄은 그대로
