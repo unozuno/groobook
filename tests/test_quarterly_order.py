@@ -258,7 +258,8 @@ def test_generate_workbook_contents(settings):
     assert "A1:O1" in {str(m) for m in ws.merged_cells.ranges}
     assert ws["A1"].value == "그루북 최선 2027년 1분기 교재 제작 요청서"
     assert ws["C2"].value == datetime(2026, 12, 18) and ws["C3"].value == datetime(2026, 12, 22)
-    assert ws["C2"].number_format == 'mm"월"\\ dd"일"'
+    assert ws["C2"].number_format == '[$-412]yyyy"년" m"월" d"일" aaaa'   # 요일까지 (예: 2026년 12월 22일 화요일)
+    assert ws["C3"].number_format == ws["C2"].number_format
     assert ws["C4"].value == "송파, 일산" and ws["C5"].value == "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
     assert [ws.cell(7, c).value for c in (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15)] == [
         "NO", "규격", "제본", "내지", "표지", "코팅", "교재명", "발주수량", "1도", "청간지", "4도", "페이지합계", "덩이수"]

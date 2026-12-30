@@ -18,7 +18,7 @@ from processors.order_form.xlsx_builder import (
 from processors.quarterly_order.models import slot_label
 
 PACKAGING_TEXT = "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
-MD_FMT = 'mm"월"\\ dd"일"'
+DATE_WD_FMT = '[$-412]yyyy"년" m"월" d"일" aaaa'    # 2027년 12월 31일 금요일 (로캘을 한국어로 고정해 요일 이름이 항상 한글)
 ACC_FMT = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-'
 QTY_FMT = '#,##0_);[Red]\\(#,##0\\)'
 BLANK0_FMT = '#,###'           # 0 은 공란으로 보인다
@@ -99,7 +99,7 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
     ws.merge_cells("A1:O1")
     _set(ws, 1, 1, f"그루북 최선 {slot_label(doc.year, doc.quarter)} 교재 제작 요청서", font=F16B)
 
-    info = (("접수일자", doc.received_date, MD_FMT, CENTER), ("납기일자", doc.due_date, MD_FMT, CENTER),
+    info = (("접수일자", doc.received_date, DATE_WD_FMT, LEFT), ("납기일자", doc.due_date, DATE_WD_FMT, LEFT),
             ("납품학원", doc.campus_text, None, LEFT), ("포장", PACKAGING_TEXT, None, LEFT))
     for i, (label, value, fmt, align) in enumerate(info, start=1):
         r = i + 1
