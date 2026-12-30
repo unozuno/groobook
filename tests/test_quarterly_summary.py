@@ -100,9 +100,9 @@ def test_dry_run_changes_nothing(qsettings, desk):
     assert (desk / "발주집계(12월).xlsx").read_bytes() == before
 
 
-def test_month_file_follows_due_date_not_received_date(qsettings, desk):
+def test_month_file_follows_received_date_not_due_date(qsettings, desk):
     build_summary_file(desk / "발주집계(01월).xlsx")                        # 0 채움 이름도 찾는다
-    res = run(qsettings, received_date="2026-12-30", due_date="2027-01-04")
+    res = run(qsettings, received_date="2027-01-04", due_date="2026-12-30")
     assert statuses(res) == [("송파 외 1", "done")] and "발주집계(01월)" in res["items"][0]["file"]
     assert load_workbook(desk / "발주집계(01월).xlsx")["기타집계"]["B6"].value == "송파 외 1"
     assert load_workbook(desk / "발주집계(12월).xlsx")["기타집계"]["B6"].value is None

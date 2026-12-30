@@ -1,6 +1,6 @@
 """분기발주서 내용을 발주집계(N월).xlsx 의 '기타집계' 시트에 한 줄씩 입력한다.
 
-- 파일: 바탕화면/발주집계({납기일자의 월}월).xlsx (0 채움 '01월' 도 허용). 파일을 새로 만들지 않는다.
+- 파일: 바탕화면/발주집계({접수일자의 월}월).xlsx (0 채움 '01월' 도 허용). 파일을 새로 만들지 않는다.
 - 줄: 발주서 본문의 교재 한 줄마다 한 줄 (수량은 분원 합산 발주수량).
   A 일자=납기일자 · B 분원=납품학원의 맨 앞 분원 + ' 외 N' · C 학년 비움 · D 구분='교재' · E 규격 · F 제본 · G 용지(내지)
   H 표지no · K 본문No = 교재정보의 NO · I 학교 비움 · J 교재명 · L 수량 · M 1도 · N 2도(청간지) · O 4도 · P 합계 · Q 단가 비움
@@ -70,9 +70,9 @@ def reflect(doc: QuarterlyDoc, settings: dict, dry_run: bool = True) -> ReflectR
         item("error", "바탕화면 폴더를 찾을 수 없습니다. 이 기능은 파일이 있는 PC에서 서버를 실행할 때만 쓸 수 있습니다. "
                       f"경로는 설정 → 공통 → 기타에서 지정할 수 있습니다. ({info.path})")
         return out
-    found = dp.find_summary_file(info.path, doc.due_date)
+    found = dp.find_summary_file(info.path, doc.received_date)
     if found.path is None:
-        item("error", f"발주집계 파일을 찾을 수 없습니다: {found.expected} (납기일자 {doc.due_date.month}월 기준)")
+        item("error", f"발주집계 파일을 찾을 수 없습니다: {found.expected} (접수일자 {doc.received_date.month}월 기준)")
         return out
     path: Path = found.path
     try:
