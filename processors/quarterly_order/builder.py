@@ -121,7 +121,7 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
         r = first + idx
         line = doc.lines[idx] if idx < len(doc.lines) else None
         b = line.book if line else {}
-        _set(ws, r, 1, idx + 1, font=F11B, border=MED_BOX)
+        _set(ws, r, 1, b.get("no"), font=F11B, border=MED_BOX)   # 교재정보에 등록된 NO
         for col, key in _TEXT_COLS:
             _set(ws, r, col, b.get(key) or None, font=F11B, border=MED_BOX)
         _set(ws, r, 9, b.get("name") or None, font=F10B, border=MED_BOX)

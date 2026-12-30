@@ -262,9 +262,9 @@ def test_generate_workbook_contents(settings):
     assert ws["C4"].value == "송파, 일산" and ws["C5"].value == "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
     assert [ws.cell(7, c).value for c in (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15)] == [
         "NO", "규격", "제본", "내지", "표지", "코팅", "교재명", "발주수량", "1도", "청간지", "4도", "페이지합계", "덩이수"]
-    # 처음 나온 순서, 분원 합산, 등록된 교재명
-    assert [(ws.cell(r, 9).value, ws.cell(r, 10).value) for r in (8, 9, 10)] == [
-        ("E4 Heracules Winter Coach", 15), ("Voca Smart", 20), ("Essay Workbook 4E", 8)]
+    # 교재정보 NO 오름차순(발주 엑셀 순서와 무관), 분원 합산, 등록된 교재명. A열은 NO
+    assert [(ws.cell(r, 1).value, ws.cell(r, 9).value, ws.cell(r, 10).value) for r in (8, 9, 10)] == [
+        (1, "E4 Heracules Winter Coach", 15), (2, "Essay Workbook 4E", 8), (3, "Voca Smart", 20)]
     assert [ws.cell(8, c).value for c in range(1, 9)] == [1, "210*297", "무선제본", "80g 미색모조", "양면 2도", "250g 아트지", "단면 4도", "무광코팅"]
     assert (ws["K8"].value, ws["N8"].value, ws["O8"].value) == (96, "=K8+L8+M8", None)
     assert ws["A11"].value == "합계" and ws["J11"].value == "=SUM(J8:J10)" and ws["N11"].value == "=SUM(N8:N10)"
@@ -361,7 +361,7 @@ def test_api_scan_then_generate(client):
     res = client.post("/api/quarterly-order/generate", json=body)
     assert res.status_code == 200 and "filename*=UTF-8''" in res.headers["content-disposition"]
     wb = load_workbook(BytesIO(res.content))
-    assert wb["발주서"]["J10"].value == 10           # Essay Workbook 4E: 8 + 2
+    assert wb["발주서"]["J9"].value == 10            # Essay Workbook 4E (NO 2): 8 + 2
 
 
 def test_api_scan_errors(client):

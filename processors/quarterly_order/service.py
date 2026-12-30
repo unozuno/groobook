@@ -176,7 +176,8 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
     if errors:
         raise QuarterlyOrderError(errors)
 
-    order_names = list(order_qty)
+    # 발주서·납품서 줄 순서: 교재정보의 NO 오름차순 (NO 가 없으면 뒤로, 같으면 처음 나온 순서)
+    order_names = sorted(order_qty, key=lambda n: (books[n].get("no") is None, books[n].get("no") or 0))
     notes = []
     book_order = [a["name"] for a in settings.get("address_book", [])]
     for campus in sorted(by_campus, key=book_order.index):    # 납품서 시트는 주소록 순서
