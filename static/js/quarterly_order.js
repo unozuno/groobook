@@ -206,6 +206,7 @@
       received_date: $('receivedDate').value,
       due_date: $('dueDate').value,
       campus_text: $('campusText').value,
+      job_no: $('jobNo').value.trim(),
       rows: s.rows,
       book_map: state.bookMap,
       // 비워 둔 교재는 보내지 않는다 → 서버가 단가표로 계산한 자동 단가를 쓴다
