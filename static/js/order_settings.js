@@ -530,10 +530,15 @@
     box.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <p class="section-title" style="margin:0;flex:1;">${esc(slotLabel(s))} <span class="hint" style="display:inline;margin-left:8px;">교재 ${s.books.length}권</span></p>
-        <button type="button" class="btn-small primary" data-qact="upload">교재정보 엑셀 올리기</button>
         <button type="button" class="btn-small danger" data-qact="del">분기 삭제</button>
       </div>
-      <div class="qo-drop qo-drop-box">교재정보 파일(.xlsx / .csv)을 여기로 끌어다 놓아도 됩니다</div>
+      <div class="upload-area compact" data-qact="upload">
+        <div class="upload-content">
+          <div class="upload-icon">📂</div>
+          <p class="upload-text">교재정보 파일을 드래그하거나 클릭하여 선택</p>
+          <p class="upload-hint">.xlsx 또는 .csv 파일 지원</p>
+        </div>
+      </div>
       <p class="hint" style="margin:0 0 10px;line-height:1.7;">
         분기발주서 발주서 시트의 표와 같은 양식(.xlsx 또는 .csv)을 올립니다: NO · 규격 · 제본 · 내지(용지, 색도) · 표지(용지, 색도) · 코팅 · 교재명 · 발주수량(비움) · 1도 · 청간지 · 4도 · 페이지합계.<br>
         파일을 올리면 이 분기의 교재가 <b>모두 새 파일 내용으로 바뀝니다</b>. 위의 [저장]을 눌러야 반영됩니다.

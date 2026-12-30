@@ -1281,8 +1281,6 @@ header {
 /* 분기발주서 단가 칸 (공통발주서와 같은 .price-note / .price-auto 사용) */
 .qo-price-cell .qo-price { width: 120px; }
 
-/* ── 파일 끌어다 놓기 (분기발주서 발주 엑셀 · 교재정보) ── */
-.qo-drop { border: 2px dashed transparent; border-radius: var(--radius-lg); transition: border-color 0.15s, background 0.15s; }
-.qo-drop.drag-over { border-color: var(--primary); background: var(--primary-soft); }
-.qo-drop-box { border-color: var(--border-strong); padding: 14px; margin-bottom: 10px; text-align: center; color: var(--text-muted, #6b7280); font-size: 13px; }
-#qSlotEditor.drag-over { border-color: var(--primary); background: var(--primary-soft); }
+/* ── 업로드 영역 축소형 (분기발주서 발주 엑셀 · 교재정보) ── */
+.upload-area.compact { min-height: 120px; padding: 22px 24px; margin-bottom: 10px; }
+#qSlotEditor.drag-over { outline: 2px dashed var(--primary); outline-offset: 4px; border-radius: var(--radius-lg); }

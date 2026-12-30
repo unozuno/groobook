@@ -59,9 +59,21 @@
             <input id="dueDate" type="date">
           </div>
           <input id="campusText" type="hidden">   <!-- 납품학원: 발주 엑셀 확인 시 자동 입력 (화면에 보이지 않음) -->
-          <div class="field qo-wide qo-drop" id="orderDrop">
-            <label for="orderFile">발주 엑셀 (.xlsx) <span class="hint" style="display:inline;margin-left:6px;">파일을 여기로 끌어다 놓아도 됩니다</span></label>
-            <input id="orderFile" type="file" accept=".xlsx">
+          <div class="field qo-wide">
+            <span class="field-label">발주 엑셀 (.xlsx)</span>
+            <input id="orderFile" type="file" accept=".xlsx" hidden>
+            <div class="upload-area compact" id="orderDrop">
+              <div class="upload-content" id="orderDropEmpty">
+                <div class="upload-icon">📂</div>
+                <p class="upload-text">엑셀 파일을 드래그하거나 클릭하여 선택</p>
+                <p class="upload-hint">.xlsx 파일만 지원</p>
+              </div>
+              <div class="upload-selected" id="orderDropPicked" style="display:none;">
+                <div class="upload-icon">✅</div>
+                <p class="upload-filename" id="orderDropName"></p>
+                <p class="upload-hint">다른 파일로 변경하려면 클릭</p>
+              </div>
+            </div>
             <p class="hint" id="kindHint"></p>
           </div>
         </div>

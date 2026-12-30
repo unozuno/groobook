@@ -291,6 +291,13 @@
       el.addEventListener('change', () => { clearReview(); syncScanBtn(); });
     }
     OF.enableFileDrop($('orderDrop'), $('orderFile'), '.xlsx');
+    $('orderDrop').addEventListener('click', () => $('orderFile').click());
+    $('orderFile').addEventListener('change', () => {         // 고른 파일 이름을 업로드 영역에 보여 준다
+      const f = $('orderFile').files[0];
+      $('orderDropEmpty').style.display = f ? 'none' : '';
+      $('orderDropPicked').style.display = f ? 'flex' : 'none';
+      $('orderDropName').textContent = f ? f.name : '';
+    });
     $('scanBtn').addEventListener('click', scan);
     $('generateBtn').addEventListener('click', generate);
 
