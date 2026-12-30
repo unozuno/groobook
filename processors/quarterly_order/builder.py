@@ -2,45 +2,40 @@
 
 레이아웃은 `newtaskasset/분기발주서sample.xlsx` 를 따르되
 - 발주서는 표(A~O열)만 만든다 (샘플 P열의 '=J*N'·'/8000' 칸 없음, 덩이수 O열은 공란).
-- 납품서의 페이지·단가는 외부 가격표 VLOOKUP 대신 값으로, 주소·담당자도 공통설정 주소록 값으로 쓴다.
+- 납품서는 공통발주서 납품서(`xlsx_builder.write_delivery_sheet`)와 같은 양식(A~F열)이고, 페이지·단가는 값으로,
+  주소·담당자는 공통설정 주소록 값으로 쓴다.
 - 샘플의 노란 강조 칸은 넣지 않는다.
 """
 from dataclasses import dataclass, field
 from datetime import date
 
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Border, Font, Side
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from processors.order_form.naming import sanitize_sheet_name, unique_sheet_name
 from processors.order_form.xlsx_builder import (
-    CENTER, DATE_FMT, GREEN, LEFT, RIGHT, _page_setup, _set, delivery_row_count, workbook_bytes,
+    BOTTOM, BOX, CENTER, DATE_FMT, DCOL_AMOUNT, DCOL_NAME, DCOL_NO, DCOL_PAGES, DCOL_PRICE, DCOL_QTY,
+    DELIV_FIRST_ITEM_ROW, F20, F24, GREEN, LEFT, NUM_FMT, RIGHT, ROW_H, SIDES, TEXT_FMT,
+    _DOUBLE, _job_no_value, _outline_medium, _page_setup, _set, delivery_row_count, workbook_bytes,
 )
-from processors.quarterly_order.models import slot_label
 
 PACKAGING_TEXT = "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
-DATE_WD_FMT = '[$-412]yyyy"년" m"월" d"일" aaaa'    # 2027년 12월 31일 금요일 (로캘을 한국어로 고정해 요일 이름이 항상 한글)
 ACC_FMT = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-'
-QTY_FMT = '#,##0_);[Red]\\(#,##0\\)'
-BLANK0_FMT = '#,###'           # 0 은 공란으로 보인다
 
 _THIN, _MED, _DBL = Side(style="thin"), Side(style="medium"), Side(style="double")
 MED_BOX = Border(left=_MED, right=_MED, top=_MED, bottom=_MED)
-THIN_BOX = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
-BOTTOM_MED = Border(bottom=_MED)
 VCENTER = Alignment(vertical="center")
-NAME_ALIGN = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
 F10, F10B = Font(size=10), Font(size=10, bold=True)
 F11, F11B = Font(size=11), Font(size=11, bold=True)
-F12B, F16B, F22B = Font(size=12, bold=True), Font(size=16, bold=True), Font(size=22, bold=True)
+F12B = Font(size=12, bold=True)
 
 ORDER_HEADER_ROW = 7
 ORDER_FIRST_ROW = 8
-DELIV_HEADER_ROW = 9
-DELIV_FIRST_ROW = 10
+TITLE_FILL = PatternFill("solid", fgColor="FFFF00")     # 제목의 'N분기' 칸 배경 (노란색)
 ORDER_WIDTHS = {"A": 5.33, "B": 10.83, "C": 10.83, "D": 19.41, "E": 10.83, "F": 12.0, "G": 10.83, "H": 10.83,
                 "I": 47.0, "J": 12.5, "K": 12.5, "L": 12.5, "M": 12.5, "N": 12.5, "O": 8.66}
-DELIV_WIDTHS = {"A": 0.16, "B": 7.83, "C": 44.16, "D": 11.66, "E": 11.66, "F": 11.66, "G": 17.5}
+DELIV_WIDTHS = {"A": 5.8, "B": 36, "C": 17.1, "D": 17.1, "E": 17.1, "F": 17.1, "G": 9}   # 공통발주서 납품서와 같음
 # 발주서 표의 글자 열: (열 번호, 교재 dict 키)
 _TEXT_COLS = ((2, "size"), (3, "binding"), (4, "inner_paper"), (5, "inner_print"),
               (6, "cover_paper"), (7, "cover_print"), (8, "coating"))
@@ -80,6 +75,7 @@ class QuarterlyDoc:
     campus_text: str
     lines: list[OrderLine]
     notes: list[CampusNote]
+    job_no: str = ""            # 작업번호 (문자열 — 앞자리 0 보존)
 
 
 def order_total_row(n_lines: int) -> int:
@@ -87,7 +83,7 @@ def order_total_row(n_lines: int) -> int:
 
 
 def delivery_total_row(n_lines: int) -> int:
-    return DELIV_FIRST_ROW + delivery_row_count(n_lines)
+    return DELIV_FIRST_ITEM_ROW + delivery_row_count(n_lines)
 
 
 # ───────── 발주서 ─────────
@@ -96,15 +92,27 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
     for col, w in ORDER_WIDTHS.items():
         ws.column_dimensions[col].width = w
 
-    ws.merge_cells("A1:O1")
-    _set(ws, 1, 1, f"그루북 최선 {slot_label(doc.year, doc.quarter)} 교재 제작 요청서", font=F16B)
+    # 1행 제목: '그루북 최선' · 'N분기'(노란 배경) · '교재 제작 요청서' — 칸 일부에만 배경색을 줄 수 없어 세 칸으로 나눈다
+    ws.merge_cells("A1:D1")
+    _set(ws, 1, 1, "그루북 최선", font=F20, align=RIGHT)
+    ws.merge_cells("E1:F1")
+    _set(ws, 1, 5, f"{doc.quarter}분기", font=F20, fill=TITLE_FILL)
+    _set(ws, 1, 6, None, font=F20, fill=TITLE_FILL)
+    ws.merge_cells("G1:I1")
+    _set(ws, 1, 7, "교재 제작 요청서", font=F20, align=LEFT)
 
-    info = (("접수일자", doc.received_date, DATE_WD_FMT, LEFT), ("납기일자", doc.due_date, DATE_WD_FMT, LEFT),
+    # 작업번호 (문자열, 앞자리 0 보존)
+    ws.merge_cells("N2:O2")
+    _set(ws, 2, 14, _job_no_value(doc.job_no), font=F20, fmt=TEXT_FMT)
+
+    info = (("접수일자", doc.received_date, DATE_FMT, CENTER), ("납기일자", doc.due_date, DATE_FMT, CENTER),
             ("납품학원", doc.campus_text, None, LEFT), ("포장", PACKAGING_TEXT, None, LEFT))
     for i, (label, value, fmt, align) in enumerate(info, start=1):
         r = i + 1
         _set(ws, r, 1, i, font=F12B)
         _set(ws, r, 2, label, font=F12B)
+        if fmt:                       # 긴 날짜(요일까지)는 칸을 넘치면 ### 로 보이므로 C:E 를 병합해 넓힌다
+            ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=5)
         _set(ws, r, 3, value or None, font=F12B, align=align, fmt=fmt)
 
     h = ORDER_HEADER_ROW
@@ -151,61 +159,83 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
 
 # ───────── 납품서 ─────────
 
-def _row_border(col: int, top=None, bottom=_THIN) -> Border:
-    """납품서 표(B~G열)의 한 칸 — 바깥 좌우는 굵게, 안쪽은 가늘게."""
-    return Border(left=_MED if col == 2 else _THIN, right=_MED if col == 7 else _THIN, top=top, bottom=bottom)
-
-
-def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote) -> None:
+def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no: bool = True) -> None:
+    """공통발주서 납품서(xlsx_builder.write_delivery_sheet)와 같은 양식. include_job_no=False 는 견적서 파일에 붙일 때."""
     for col, w in DELIV_WIDTHS.items():
         ws.column_dimensions[col].width = w
 
-    ws.merge_cells("A1:G1")
-    _set(ws, 1, 1, "납   품   명   세   서", font=F22B)
+    ws.merge_cells("A1:F1")
+    _set(ws, 1, 1, "납   품   명   세   서", font=F24)
 
-    _set(ws, 3, 2, "납품일: ", font=F12B, align=VCENTER, border=BOTTOM_MED)
-    _set(ws, 3, 3, doc.due_date, font=F12B, border=BOTTOM_MED, fmt=DATE_FMT)
+    ws.merge_cells("A3:B3")
+    _set(ws, 3, 1, "납품일", font=F12B, border=BOTTOM)
+    _set(ws, 3, 2, None, border=BOTTOM)
+    ws.merge_cells("C3:D3")
+    _set(ws, 3, 3, doc.due_date, font=F12B, border=BOTTOM, fmt=DATE_FMT)
+    _set(ws, 3, 4, None, border=BOTTOM)
+    ws.merge_cells("E3:F3")
+    _set(ws, 3, 5, _job_no_value(doc.job_no) if include_job_no else None, font=F20, border=BOTTOM, fmt=TEXT_FMT)
+    _set(ws, 3, 6, None, border=BOTTOM)
 
-    _set(ws, 5, 2, "수령자", font=F12B, align=VCENTER, border=THIN_BOX)
-    _set(ws, 5, 3, note.sheet_label or note.campus, font=F12B, border=THIN_BOX)
-    _set(ws, 5, 6, "공급자", font=F12B, border=THIN_BOX)
-    _set(ws, 5, 7, "그루북", font=F12B, border=THIN_BOX)
+    ws.merge_cells("A5:B5")
+    _set(ws, 5, 1, "수령자", font=F12B, border=BOX)
+    _set(ws, 5, 2, None, border=BOX)
+    _set(ws, 5, 3, note.sheet_label or note.campus, font=F12B, border=BOX)
+    _set(ws, 5, 4, None, border=SIDES)
+    _set(ws, 5, 5, "공급자", font=F12B, border=BOX)
+    _set(ws, 5, 6, "그루북", font=F12B, border=BOX)
 
-    _set(ws, 7, 2, "아래와 같이 납품합니다.", font=F12B, align=VCENTER)
+    _set(ws, 6, 1, "아래와 같이 납품합니다.", font=F12B, align=LEFT)
 
-    for col, text in zip(range(2, 8), ("no", "제품명", "수량", "페이지", "단가", "금액")):
-        _set(ws, DELIV_HEADER_ROW, col, text, font=F11B, border=_row_border(col, top=_MED, bottom=_DBL))
+    for rng in ("A7:A8", "B7:B8", "C7:C8", "D7:F7"):
+        ws.merge_cells(rng)
+    for r in (7, 8):
+        for c in range(1, 7):
+            _set(ws, r, c, None, font=F12B, border=BOX)
+    for ref, text in (("A7", "no"), ("B7", "제품명"), ("C7", "수량"), ("D7", "인쇄단가   (Vat 별도)"),
+                      ("D8", "페이지"), ("E8", "단가"), ("F8", "공급액")):
+        ws[ref].value = text
 
     n = delivery_row_count(len(note.lines))
-    first, last = DELIV_FIRST_ROW, DELIV_FIRST_ROW + n - 1
+    first = DELIV_FIRST_ITEM_ROW
+    last = first + n - 1
     for idx in range(n):
         r = first + idx
         line = note.lines[idx] if idx < len(note.lines) else None
-        top = _DBL if idx == 0 else None
-        _set(ws, r, 2, idx + 1, font=F11, border=_row_border(2, top))
-        _set(ws, r, 3, line.name if line else None, font=F10, align=NAME_ALIGN, border=_row_border(3, top))
-        _set(ws, r, 4, line.qty if line else None, font=F11, align=RIGHT, border=_row_border(4, top), fmt=QTY_FMT)
-        _set(ws, r, 5, line.pages if line else None, font=F11, align=RIGHT, border=_row_border(5, top), fmt=BLANK0_FMT)
-        _set(ws, r, 6, line.price if line else None, font=F11, align=RIGHT, border=_row_border(6, top), fmt=BLANK0_FMT)
-        _set(ws, r, 7, f"=D{r}*F{r}", font=F11, align=RIGHT, border=_row_border(7, top), fmt=BLANK0_FMT)
+        _set(ws, r, DCOL_NO, idx + 1, font=F12B, border=BOX)
+        _set(ws, r, DCOL_NAME, line.name if line else None, font=F12B, border=BOX)
+        _set(ws, r, DCOL_QTY, line.qty if line else None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
+        _set(ws, r, DCOL_PAGES, line.pages if line else None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
+        _set(ws, r, DCOL_PRICE, line.price if line else None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
+        _set(ws, r, DCOL_AMOUNT, f"=C{r}*E{r}", font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
 
     t = last + 1
-    _set(ws, t, 2, "합계", font=F11, border=_row_border(2, bottom=_MED))
-    _set(ws, t, 3, None, font=F11, border=_row_border(3, bottom=_MED))
-    _set(ws, t, 4, f"=SUM(D{first}:D{last})", font=F11, align=RIGHT, border=_row_border(4, bottom=_MED), fmt=ACC_FMT)
-    _set(ws, t, 5, None, font=F11, border=_row_border(5, bottom=_MED))
-    _set(ws, t, 6, None, font=F11, border=_row_border(6, bottom=_MED))
-    _set(ws, t, 7, f"=SUM(G{first}:G{last})", font=F11, align=RIGHT, border=_row_border(7, bottom=_MED), fmt=ACC_FMT)
+    _set(ws, t, DCOL_NO, "합계", font=F12B, border=BOX)
+    _set(ws, t, DCOL_NAME, None, font=F12B, border=BOX)
+    _set(ws, t, DCOL_QTY, f"=SUM(C{first}:C{last})", font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
+    _set(ws, t, DCOL_PAGES, None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)     # 페이지·단가는 합산하지 않는다
+    _set(ws, t, DCOL_PRICE, None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
+    _set(ws, t, DCOL_AMOUNT, f"=SUM(F{first}:F{last})", font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
+
+    _outline_medium(ws, 7, DCOL_NO, t, DCOL_AMOUNT)
+    # 머리글(8행)과 첫 품목(9행) 사이는 이중선 (no·제품명·수량은 7~8행 병합이라 7행에도 지정)
+    for c in range(DCOL_NO, DCOL_AMOUNT + 1):
+        c8, c9 = ws.cell(row=8, column=c), ws.cell(row=9, column=c)
+        for cell in ((ws.cell(row=7, column=c), c8) if c <= DCOL_QTY else (c8,)):
+            bd = cell.border
+            cell.border = Border(left=bd.left, right=bd.right, top=bd.top, bottom=_DOUBLE)
+        bd = c9.border
+        c9.border = Border(left=bd.left, right=bd.right, top=_DOUBLE, bottom=bd.bottom)
 
     addr_row = t + 2
-    _set(ws, addr_row, 2, f"인수처 주소 : {note.address}".rstrip(), font=F12B, align=LEFT)
-    _set(ws, addr_row + 1, 2, f"인수 담당자 : {note.contact}".rstrip(), font=F12B, align=LEFT)
-    _set(ws, addr_row + 1, 6, "서명", font=F12B, align=LEFT, border=BOTTOM_MED)
-    _set(ws, addr_row + 1, 7, "(인)", font=F12B, align=RIGHT, border=BOTTOM_MED)
+    _set(ws, addr_row, 1, f"인수처 주소 : {note.address or ''}".rstrip(), font=F12B, align=LEFT)
+    _set(ws, addr_row + 1, 1, f"인수 담당자 : {note.contact or ''}".rstrip(), font=F12B, align=LEFT)
+    _set(ws, addr_row + 1, 5, "서명", font=F12B, align=LEFT, border=BOTTOM)
+    _set(ws, addr_row + 1, 6, "      (인)", font=F12B, align=RIGHT, border=BOTTOM)
 
     for r in range(1, addr_row + 2):
-        ws.row_dimensions[r].height = 25
-    ws.row_dimensions[t + 1].height = 9.5
+        ws.row_dimensions[r].height = ROW_H
+    ws.row_dimensions[2].height = 33
     _page_setup(ws)
 
 

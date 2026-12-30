@@ -41,6 +41,7 @@ class GenerateIn(BaseModel):
     received_date: str = ""
     due_date: str = ""
     campus_text: str = ""
+    job_no: str = ""                        # 작업번호 (문자열 — 앞자리 0 보존)
     rows: list[RowIn] = Field(default_factory=list)
     book_map: dict[str, str] = Field(default_factory=dict)    # 발주 엑셀의 교재명 → 등록된 교재명
     prices: dict[str, Any] = Field(default_factory=dict)   # 등록된 교재명 → 단가
@@ -187,7 +188,7 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
         notes.append(CampusNote(campus, entry.get("address", ""), entry.get("contact", ""),
                                 aliases[0] if aliases else campus, lines))
     return QuarterlyDoc(slot["year"], slot["quarter"], received, due, campus_text,
-                        [OrderLine(books[n], order_qty[n]) for n in order_names], notes)
+                        [OrderLine(books[n], order_qty[n]) for n in order_names], notes, str(req.job_no or "").strip())
 
 
 class ReflectTargets(BaseModel):

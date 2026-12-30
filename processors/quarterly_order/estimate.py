@@ -27,7 +27,8 @@ TARGET = "estimate"
 HEADER_TEXT = "납품처"
 HEADER_SEARCH_ROWS = 40
 COL_PLACE, COL_QTY, COL_AMT = 2, 7, 11          # B 납품처 · G 수량 · K 금액
-SHEET_QTY_COL, SHEET_AMT_COL = "D", "G"         # 납품서 시트의 수량·금액 열
+# 납품서 시트의 합계 행이 있는 열 → (수량 열, 금액 열). 지금 양식은 A~F(합계가 A열), 예전 양식은 B~G(합계가 B열)
+SHEET_COLS = {1: ("C", "F"), 2: ("D", "G")}
 _NUM_SUFFIX = re.compile(r"^(.*?)(\d*)$")
 _PLAIN_SHEET = re.compile(r"[^\W\d]\w*")            # 따옴표 없이 참조할 수 있는 시트명 (글자로 시작, 글자·숫자·_)
 _CELL_LIKE = re.compile(r"[A-Za-z]{1,3}\d+")          # 'MPC1' 처럼 셀 주소로 읽히는 이름은 따옴표가 필요
@@ -95,11 +96,12 @@ def estimate_rows(ws) -> list[tuple[int, str]]:
     return rows
 
 
-def total_row(ws) -> Optional[int]:
-    """납품서 시트의 합계 행 (B열 '합계')."""
+def total_row(ws) -> Optional[tuple[int, str, str]]:
+    """납품서 시트의 합계 행 → (행, 수량 열 글자, 금액 열 글자). 합계가 A열이면 현재 양식(C·F), B열이면 예전 양식(D·G)."""
     for r in range(1, ws.max_row + 1):
-        if norm_text(str(ws.cell(r, 2).value or "")) == "합계":
-            return r
+        for col in (1, 2):
+            if norm_text(str(ws.cell(r, col).value or "")) == "합계":
+                return (r, *SHEET_COLS[col])
     return None
 
 
@@ -180,13 +182,13 @@ def _write_totals(book: _Book) -> set[str]:
     for campus, r in book.row_of.items():
         parts = []
         for title, _ in book.sheets_of(campus):
-            last = total_row(book.wb[title])
-            if last is not None:
-                parts.append((title, last))
+            found = total_row(book.wb[title])
+            if found is not None:
+                parts.append((title, *found))
         if not parts:
             continue
-        qty = "=" + "+".join(f"{sheet_ref(t)}!{SHEET_QTY_COL}{last}" for t, last in parts)
-        amt = "=" + "+".join(f"{sheet_ref(t)}!{SHEET_AMT_COL}{last}" for t, last in parts)
+        qty = "=" + "+".join(f"{sheet_ref(t)}!{q}{last}" for t, last, q, _ in parts)
+        amt = "=" + "+".join(f"{sheet_ref(t)}!{a}{last}" for t, last, _, a in parts)
         for col, formula in ((COL_QTY, qty), (COL_AMT, amt)):
             cell = book.est.cell(r, col)
             if cell.value != formula:
@@ -247,7 +249,7 @@ def reflect(doc: QuarterlyDoc, settings: dict, dry_run: bool = True) -> ReflectR
         for note, title, _ in plans:
             idx = book.insert_index(note.campus)
             ws = wb.create_sheet(title, idx)
-            write_delivery_sheet(ws, doc, note)
+            write_delivery_sheet(ws, doc, note, include_job_no=False)    # 견적서에는 작업번호 없이 붙인다
         changed = _write_totals(book)
         cached = cc.compute_cached(wb, orig_cache, snap, volatile=(book.est.title,))
         try:

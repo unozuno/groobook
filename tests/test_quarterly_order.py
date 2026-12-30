@@ -9,6 +9,7 @@ from openpyxl import Workbook, load_workbook
 
 from main import app
 from processors.order_form import settings_store
+from processors.order_form.xlsx_builder import DATE_FMT
 from processors.order_form.seed import build_seed_settings
 from processors.order_form.settings_models import SettingsValidationError, validate_settings
 from processors.quarterly_order import service
@@ -249,17 +250,23 @@ def test_scan_needs_slot(settings):
 
 
 def test_generate_workbook_contents(settings):
-    xlsx, filename = service.generate(_req(), settings)
+    xlsx, filename = service.generate(_req(job_no="0123"), settings)
     assert filename.startswith("분기발주서_") and filename.endswith(".xlsx")
     wb = load_workbook(BytesIO(xlsx))
     assert wb.sheetnames == ["발주서", "납품서_송파", "납품서_일산"]
 
     ws = wb["발주서"]
-    assert "A1:O1" in {str(m) for m in ws.merged_cells.ranges}
-    assert ws["A1"].value == "그루북 최선 2027년 1분기 교재 제작 요청서"
+    merged = {str(m) for m in ws.merged_cells.ranges}
+    # 제목: 연도 없이 세 칸 — 그루북 최선 | 1분기(노란 배경) | 교재 제작 요청서, 모두 20pt
+    assert {"A1:D1", "E1:F1", "G1:I1"} <= merged
+    assert (ws["A1"].value, ws["E1"].value, ws["G1"].value) == ("그루북 최선", "1분기", "교재 제작 요청서")
+    assert ws["E1"].fill.fgColor.rgb.endswith("FFFF00") and ws["A1"].fill.fill_type is None
+    assert all(ws[c].font.sz == 20 for c in ("A1", "E1", "G1"))
+    assert ws["N2"].value == "0123" and ws["N2"].font.sz == 20 and ws["N2"].number_format == "@" and "N2:O2" in merged
     assert ws["C2"].value == datetime(2026, 12, 18) and ws["C3"].value == datetime(2026, 12, 22)
-    assert ws["C2"].number_format == '[$-412]yyyy"년" m"월" d"일" aaaa'   # 요일까지 (예: 2026년 12월 22일 화요일)
-    assert ws["C3"].number_format == ws["C2"].number_format
+    # 날짜는 공통발주서와 같은 '자세한 날짜' 서식(요일 포함)이고, 길어서 ### 가 되지 않도록 C:E 를 병합한다
+    assert ws["C2"].number_format == DATE_FMT and ws["C3"].number_format == DATE_FMT
+    assert {"C2:E2", "C3:E3"} <= merged
     assert ws["C4"].value == "송파, 일산" and ws["C5"].value == "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
     assert [ws.cell(7, c).value for c in (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15)] == [
         "NO", "규격", "제본", "내지", "표지", "코팅", "교재명", "발주수량", "1도", "청간지", "4도", "페이지합계", "덩이수"]
@@ -272,16 +279,24 @@ def test_generate_workbook_contents(settings):
     assert ws.max_column == 15                      # P열(=J*N, /8000) 없음
 
     note = wb["납품서_일산"]
-    assert note["C3"].value == datetime(2026, 12, 22) and note["C5"].value == "일산"
-    assert [note.cell(9, c).value for c in range(2, 8)] == ["no", "제품명", "수량", "페이지", "단가", "금액"]
-    assert [note.cell(10, c).value for c in range(2, 8)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=D10*F10"]
-    assert [note.cell(11, c).value for c in range(3, 7)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
-    assert note["C12"].value is None and note["B15"].value == "합계"      # 5줄 틀
-    assert note["D15"].value == "=SUM(D10:D14)" and note["G15"].value == "=SUM(G10:G14)"
-    assert note["B17"].value.startswith("인수처 주소 : ") and note["B18"].value.startswith("인수 담당자 : ")
+    # 납품서는 공통발주서 납품서와 같은 양식 (A~F열, 머리글 7~8행, 첫 품목 9행)
+    assert note["C3"].value == datetime(2026, 12, 22) and note["C3"].number_format == DATE_FMT and note["C5"].value == "일산"
+    assert note["E3"].value == "0123" and note["E3"].font.sz == 20 and note["E3"].number_format == "@"
+    assert note["E3"].alignment.horizontal == "center" and note["E3"].alignment.vertical == "center"
+    assert {"A1:F1", "A3:B3", "C3:D3", "E3:F3", "A5:B5", "A7:A8", "B7:B8", "C7:C8", "D7:F7"} <= {str(m) for m in note.merged_cells.ranges}
+    assert [note.cell(7, c).value for c in (1, 2, 3, 4)] == ["no", "제품명", "수량", "인쇄단가   (Vat 별도)"]
+    assert [note.cell(8, c).value for c in (4, 5, 6)] == ["페이지", "단가", "공급액"]
+    assert [note.cell(9, c).value for c in range(1, 7)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=C9*E9"]
+    assert [note.cell(10, c).value for c in range(2, 6)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
+    assert note["B11"].value is None and note["A14"].value == "합계"      # 5줄 틀
+    assert note["C14"].value == "=SUM(C9:C13)" and note["F14"].value == "=SUM(F9:F13)"
+    assert note["A16"].value.startswith("인수처 주소 : ") and note["A17"].value.startswith("인수 담당자 : ")
+    assert note["E17"].value == "서명"
+    assert {c: note.column_dimensions[c].width for c in "ABCDEF"} == {"A": 5.8, "B": 36, "C": 17.1, "D": 17.1, "E": 17.1, "F": 17.1}
+    assert note["A1"].font.sz == 24 and note.row_dimensions[2].height == 33 and note.row_dimensions[9].height == 30
 
     cached = load_workbook(BytesIO(xlsx), data_only=True)
-    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산"]["G10"].value == 5 * (96 * 37 + 1000)
+    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산"]["F9"].value == 5 * (96 * 37 + 1000)
 
 
 def test_generate_uses_typed_price_and_book_map(settings):
@@ -289,7 +304,7 @@ def test_generate_uses_typed_price_and_book_map(settings):
     req = _req(rows, book_map={"Essay Workbok 4E": "Essay Workbook 4E"}, prices={"Essay Workbook 4E": "5,000", "표에 없는 규격": 1234})
     wb = load_workbook(BytesIO(service.generate(req, settings)[0]))
     note = wb["납품서_송파"]
-    assert [(note.cell(r, 3).value, note.cell(r, 6).value) for r in (10, 11)] == [("Essay Workbook 4E", 5000), ("표에 없는 규격", 1234)]
+    assert [(note.cell(r, 2).value, note.cell(r, 5).value) for r in (9, 10)] == [("Essay Workbook 4E", 5000), ("표에 없는 규격", 1234)]
     assert wb["발주서"]["I8"].value == "Essay Workbook 4E"
 
 
@@ -326,7 +341,7 @@ def test_many_books_grow_delivery_rows(settings):
     s = validate_settings(s)
     wb = load_workbook(BytesIO(service.generate(_req([("송파", f"교재 {i}", i + 1) for i in range(12)]), s)[0]))
     note = wb["납품서_송파"]
-    assert note["B22"].value == "합계" and note["D22"].value == "=SUM(D10:D21)"
+    assert note["A21"].value == "합계" and note["C21"].value == "=SUM(C9:C20)"
 
 
 # ───────── API ─────────
@@ -369,3 +384,12 @@ def test_api_scan_errors(client):
     files = {"file": ("최초.xlsx", additional_xlsx(ROWS), "application/octet-stream")}
     res = client.post("/api/quarterly-order/scan", files=files, data={"slot_id": "s271", "kind": "initial"})
     assert res.status_code == 422 and "최초발주 양식" in res.json()["errors"][0]
+
+
+def test_job_no_is_kept_as_text_and_optional(settings):
+    ws = load_workbook(BytesIO(service.generate(_req(job_no=" 00123 "), settings)[0]))["발주서"]
+    assert ws["N2"].value == "00123"                                  # 앞자리 0 보존, 앞뒤 공백만 제거
+    ws = load_workbook(BytesIO(service.generate(_req(), settings)[0]))["발주서"]
+    assert ws["N2"].value is None
+    note = load_workbook(BytesIO(service.generate(_req(), settings)[0]))["납품서_송파"]
+    assert note["E3"].value is None
