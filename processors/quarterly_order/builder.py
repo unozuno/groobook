@@ -189,7 +189,7 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no
 
     _set(ws, 6, 1, "아래와 같이 납품합니다.", font=F12B, align=LEFT)
 
-    for c, text in enumerate(("no", "제품명", "수량", "페이지", "단가", "공급액"), start=1):   # 머리글 한 줄 (7행)
+    for c, text in enumerate(("no", "제품명", "수량", "페이지", "단가", "금액"), start=1):   # 머리글 한 줄 (7행)
         _set(ws, DELIV_HEADER_ROW, c, text, font=F12B, border=BOX)
 
     n = delivery_row_count(len(note.lines))

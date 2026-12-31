@@ -293,7 +293,7 @@ def test_generate_workbook_contents(settings):
     assert note["E2"].border.bottom.style is None and note["F2"].border.bottom.style is None and note["E3"].value is None
     assert {"A1:F1", "E2:F2"} <= {str(m) for m in note.merged_cells.ranges}
     assert not any(str(m).startswith(("A7", "D7")) for m in note.merged_cells.ranges)       # 머리글은 병합 없는 한 줄
-    assert [note.cell(7, c).value for c in range(1, 7)] == ["no", "제품명", "수량", "페이지", "단가", "공급액"]
+    assert [note.cell(7, c).value for c in range(1, 7)] == ["no", "제품명", "수량", "페이지", "단가", "금액"]
     assert [note.cell(8, c).value for c in range(1, 7)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=C8*E8"]
     assert [note.cell(9, c).value for c in range(2, 6)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
     assert note["B8"].font.sz == 10 and note["B8"].alignment.horizontal == "left"                      # 교재명 좌정렬
