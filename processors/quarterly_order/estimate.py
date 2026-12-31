@@ -27,7 +27,8 @@ TARGET = "estimate"
 HEADER_TEXT = "납품처"
 HEADER_SEARCH_ROWS = 40
 COL_PLACE, COL_QTY, COL_AMT = 2, 7, 11          # B 납품처 · G 수량 · K 금액
-# 납품서 시트의 합계 행이 있는 열 → (수량 열, 금액 열). 지금 양식은 A~F(합계가 A열), 예전 양식은 B~G(합계가 B열)
+# 납품서 시트의 합계 행이 있는 열 → (수량 열, 금액 열). 합계가 B열이면 예전 B~G 양식(D·G),
+# A열이면 7행 머리글의 '수량' 위치로 판별: 공통발주서식 A~F(C·F) / 분기발주서 A~G(D·G)
 SHEET_COLS = {1: ("C", "F"), 2: ("D", "G")}
 _NUM_SUFFIX = re.compile(r"^(.*?)(\d*)$")
 _PLAIN_SHEET = re.compile(r"[^\W\d]\w*")            # 따옴표 없이 참조할 수 있는 시트명 (글자로 시작, 글자·숫자·_)
@@ -101,6 +102,8 @@ def total_row(ws) -> Optional[tuple[int, str, str]]:
     for r in range(1, ws.max_row + 1):
         for col in (1, 2):
             if norm_text(str(ws.cell(r, col).value or "")) == "합계":
+                if col == 1 and norm_text(str(ws.cell(7, 4).value or "")) == "수량":
+                    return (r, "D", "G")
                 return (r, *SHEET_COLS[col])
     return None
 

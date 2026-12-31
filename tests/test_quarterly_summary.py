@@ -79,9 +79,9 @@ def test_rows_written_per_book_from_order_sheet(qsettings, desk):
     row = lambda r: [ws.cell(r, c).value for c in range(1, 18)]
     due = datetime(2026, 12, 22)
     # 교재 NO 순서, 수량은 분원 합산 (E4 10 · Essay 8 · Voca 20)
-    assert row(6) == [due, "송파 외 1", None, "교재", "210*297", "무선제본", "80g 미색모조", 1, None, "E4 Heracules Winter Coach", 1, 10, 96, None, None, 96, None]
-    assert row(7) == [due, "송파 외 1", None, "교재", "210*297", "무선제본", "100g 백색모조", 2, None, "Essay Workbook 4E", 2, 8, None, None, 76, 76, None]
-    assert row(8) == [due, "송파 외 1", None, "교재", "148*202", "무선제본", "80g 미색모조", 3, None, "Voca Smart", 3, 20, None, None, 464, 464, None]
+    assert row(6) == [due, "송파 외 1", None, "1분기", "210*297", "무선제본", "80g 미색모조", 1, None, "E4 Heracules Winter Coach", 1, 10, 96, None, None, 96, None]
+    assert row(7) == [due, "송파 외 1", None, "1분기", "210*297", "무선제본", "100g 백색모조", 2, None, "Essay Workbook 4E", 2, 8, None, None, 76, 76, None]
+    assert row(8) == [due, "송파 외 1", None, "1분기", "148*202", "무선제본", "80g 미색모조", 3, None, "Voca Smart", 3, 20, None, None, 464, 464, None]
     assert "월" in ws["A6"].number_format
     cached = load_workbook(desk / "발주집계(12월).xlsx", data_only=True)["기타집계"]
     assert cached["L5"].value == 38 and cached["P5"].value == 96 + 76 + 464
@@ -163,5 +163,5 @@ def test_real_sample_summary_file_appends_after_last_row(qsettings, desk):
     assert wio.check_package_integrity(desk / "발주집계(12월).xlsx") == []
     ws = load_workbook(desk / "발주집계(12월).xlsx")["기타집계"]
     start = int(res["items"][0]["detail"].split("~")[0])
-    assert start > 214 and ws.cell(start, 4).value == "교재" and ws.cell(start, 2).value == "송파 외 1"
+    assert start > 214 and ws.cell(start, 4).value == "1분기" and ws.cell(start, 2).value == "송파 외 1"
     assert ws.cell(start - 1, 10).value == "Essay Workbook 6A"                 # 기존 마지막 줄은 그대로

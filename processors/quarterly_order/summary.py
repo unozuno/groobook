@@ -19,7 +19,6 @@ from processors.order_form.reflect import (SUMMARY_DATA_FIRST_ROW, SUMMARY_SHEET
 from processors.quarterly_order.builder import QuarterlyDoc
 
 TARGET = "summary"
-CATEGORY = "교재"
 
 
 def campus_label(campus_text: str) -> str:
@@ -37,7 +36,7 @@ def rows_for(doc: QuarterlyDoc) -> list[list]:
     rows = []
     for line in doc.lines:
         b = line.book
-        rows.append([when, label, None, CATEGORY, b.get("size") or None, b.get("binding") or None, b.get("inner_paper") or None,
+        rows.append([when, label, None, f"{doc.quarter}분기", b.get("size") or None, b.get("binding") or None, b.get("inner_paper") or None,
                      b.get("no"), None, b.get("name"), b.get("no"), line.qty,
                      b.get("mono"), b.get("insert"), b.get("color"), b.get("pages"), None])
     return rows

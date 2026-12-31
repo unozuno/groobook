@@ -3,9 +3,8 @@
 서버에 중간 상태를 두지 않는다. scan 이 돌려준 줄(rows)을 화면이 들고 있다가, 사용자가 고친
 교재명 대응(book_map)·단가(prices)와 함께 generate 로 다시 보내면 처음부터 전부 다시 검증한다.
 """
-import uuid
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,10 +40,14 @@ class GenerateIn(BaseModel):
     received_date: str = ""
     due_date: str = ""
     campus_text: str = ""
+    kind: Literal["additional", "initial"] = "additional"    # 발주 유형 (최초발주는 납품학원 고정 · 납품서에 전 교재)
     job_no: str = ""                        # 작업번호 (문자열 — 앞자리 0 보존)
     rows: list[RowIn] = Field(default_factory=list)
     book_map: dict[str, str] = Field(default_factory=dict)    # 발주 엑셀의 교재명 → 등록된 교재명
     prices: dict[str, Any] = Field(default_factory=dict)   # 등록된 교재명 → 단가
+
+
+INITIAL_CAMPUS_TEXT = "최선전분원"      # 최초발주의 납품학원 (발주서 4행 · 발주집계 분원)
 
 
 def book_missing_message(name: str) -> str:
@@ -127,7 +130,7 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
     errors: list[str] = []
     received = _parse_date(req.received_date, "접수일자", errors)
     due = _parse_date(req.due_date, "납기일자", errors)
-    campus_text = req.campus_text.strip()
+    campus_text = INITIAL_CAMPUS_TEXT if req.kind == "initial" else req.campus_text.strip()
     if not campus_text:
         errors.append("납품학원을 입력해 주세요.")
     if not req.rows:
@@ -183,12 +186,23 @@ def build_doc(req: GenerateIn, settings: dict) -> QuarterlyDoc:
     book_order = [a["name"] for a in settings.get("address_book", [])]
     for campus in sorted(by_campus, key=book_order.index):    # 납품서 시트는 주소록 순서
         entry, per = entries[campus], by_campus[campus]
-        lines = [NoteLine(n, per[n], books[n]["pages"], prices[n]) for n in order_names if n in per]
+        if req.kind == "initial":      # 설정(교재정보) 순서대로 해당 분기 전 교재. 주문 없는 교재는 수량 None
+            lines = [NoteLine(b["name"], per.get(b["name"]), b["pages"], _any_price(b, prices, req.prices, rules))
+                     for b in slot["books"]]
+        else:
+            lines = [NoteLine(n, per[n], books[n]["pages"], prices[n]) for n in order_names if n in per]
         aliases = entry.get("aliases") or []
         notes.append(CampusNote(campus, entry.get("address", ""), entry.get("contact", ""),
                                 aliases[0] if aliases else campus, lines))
     return QuarterlyDoc(slot["year"], slot["quarter"], received, due, campus_text,
                         [OrderLine(books[n], order_qty[n]) for n in order_names], notes, str(req.job_no or "").strip())
+
+
+def _any_price(book: dict, prices: dict[str, int], typed: dict, rules: list) -> int | None:
+    """주문한 교재는 검증된 단가, 주문 없는 교재는 입력값 > 자동 단가 (없으면 None — 오류 아님)."""
+    if book["name"] in prices:
+        return prices[book["name"]]
+    return _parse_price(typed.get(book["name"])) or quote(book, rules)
 
 
 class ReflectTargets(BaseModel):
@@ -215,6 +229,6 @@ def reflect(req: ReflectIn, settings: dict) -> dict:
 
 
 def generate(req: GenerateIn, settings: dict) -> tuple[bytes, str]:
-    """(xlsx 바이트, 파일명). 파일명 규칙은 미정이라 난수를 붙인다."""
+    """(xlsx 바이트, 파일명). 파일명 = `YYMMDD(접수일자) 그루북 최선 N분기 교재발주.xlsx`."""
     doc = build_doc(req, settings)
-    return build_workbook(doc), f"분기발주서_{uuid.uuid4().hex[:8]}.xlsx"
+    return build_workbook(doc), f"{doc.received_date:%y%m%d} 그루북 최선 {doc.quarter}분기 교재발주.xlsx"
