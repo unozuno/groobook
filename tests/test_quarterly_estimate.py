@@ -92,13 +92,13 @@ def test_sheets_inserted_by_campus_order_and_totals_rewritten(qsettings, desk):
     assert wb.sheetnames == ["견적서", "대치본원1", "송파", "송파2", "일산1", "SIS"]
     est = wb["견적서"]
     assert est["G13"].value == "=대치본원1!D20" and est["K13"].value == "=대치본원1!G20"
-    assert est["G14"].value == "=송파!D20+송파2!D14" and est["K14"].value == "=송파!G20+송파2!G14"   # 예전(B~G) 시트는 D·G, 새(A~G) 시트는 D·G
-    assert est["G15"].value == "=일산1!D14" and est["G16"].value == "=SIS!D15"
+    assert est["G14"].value == "=송파!D20+송파2!C14" and est["K14"].value == "=송파!G20+송파2!F14"   # 예전(B~G) 시트는 D·G, 새(A~F) 시트는 C·F
+    assert est["G15"].value == "=일산1!C14" and est["G16"].value == "=SIS!D15"
     assert est["N14"].value == "12/1"                                  # 비고는 그대로
-    assert wb["송파2"]["C5"].value == "송파" and wb["송파2"]["A14"].value == "합계"
+    assert wb["송파2"]["B5"].value == "송파" and wb["송파2"]["A14"].value == "합계"
     cached = load_workbook(desk / REL, data_only=True)["견적서"]
     assert cached["G14"].value == 3 + 18 and cached["G15"].value == 20 and cached["J10"].value == 7 + 21 + 20 + 1
-    assert cached["K14"].value == 3000 + wb["송파2"]["F9"].value * 10 + wb["송파2"]["F10"].value * 8
+    assert cached["K14"].value == 3000 + wb["송파2"]["E9"].value * 10 + wb["송파2"]["E10"].value * 8
 
 
 def test_dry_run_changes_nothing(qsettings, desk):
@@ -119,7 +119,7 @@ def test_same_note_again_is_appended_as_next_number(qsettings, desk):
     assert res["items"][0]["detail"] == "송파4"
     wb = load_workbook(desk / REL)
     assert wb.sheetnames == ["견적서", "대치본원1", "송파", "송파2", "송파3", "송파4", "일산1", "일산2", "SIS"]
-    assert wb["견적서"]["G14"].value == "=송파!D20+송파2!D14+송파3!D14+송파4!D14"
+    assert wb["견적서"]["G14"].value == "=송파!D20+송파2!C14+송파3!C14+송파4!C14"
 
 
 def test_campus_missing_from_estimate_table_is_skipped(qsettings, desk):
@@ -231,8 +231,8 @@ def test_real_sample_estimate_keeps_links_and_matches_result_layout(qsettings, d
     names = wb.sheetnames
     assert names.index("중계3") == names.index("중계2") + 1 and names.index("1동탄2") == names.index("1동탄1") + 1
     est = wb["견적서"]
-    assert est["G16"].value == "=중계1!D54+중계2!D20+중계3!D14"
-    assert est["G22"].value == "='1동탄1'!D54+'1동탄2'!D14"
+    assert est["G16"].value == "=중계1!D54+중계2!D20+중계3!C14"
+    assert est["G22"].value == "='1동탄1'!D54+'1동탄2'!C14"
     assert est["G13"].value == "=대치본원1!D54" and est["G20"].value == "=죽전!D54+죽전2!D20"
     assert len(wb._external_links) == len(load_workbook(SAMPLE)._external_links)
 
@@ -241,6 +241,6 @@ def test_attached_delivery_sheet_has_no_job_no_and_uses_common_layout(qsettings,
     """견적서에 붙는 납품서는 작업번호 없이(E3:F3 빈칸), 공통발주서 납품서와 같은 A~F 양식으로 붙는다."""
     run(qsettings, job_no="0123")
     ws = load_workbook(desk / REL)["송파2"]
-    assert ws["F2"].value is None and "F2:G2" in {str(m) for m in ws.merged_cells.ranges}
+    assert ws["E2"].value is None and "E2:F2" in {str(m) for m in ws.merged_cells.ranges}
     assert ws["A9"].value == 1 and ws["B9"].value and ws["A14"].value == "합계"
-    assert ws["D14"].value == "=SUM(D9:D13)" and ws["G14"].value == "=SUM(G9:G13)"
+    assert ws["C14"].value == "=SUM(C9:C13)" and ws["F14"].value == "=SUM(F9:F13)"
