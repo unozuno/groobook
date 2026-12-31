@@ -211,7 +211,7 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no
         ordered = bool(line and line.qty)
         ws.merge_cells(start_row=r, start_column=QC_NAME, end_row=r, end_column=QC_NAME + 1)
         _set(ws, r, QC_NO, idx + 1, font=F12B, border=BOX)
-        _set(ws, r, QC_NAME, line.name if line else None, font=F12B, align=LEFT, border=BOX)
+        _set(ws, r, QC_NAME, line.name if line else None, font=F10B, align=LEFT, border=BOX)
         _set(ws, r, QC_NAME + 1, None, font=F12B, border=BOX)
         _set(ws, r, QC_QTY, line.qty if ordered else None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
         _set(ws, r, QC_PAGES, line.pages if line else None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)

@@ -291,7 +291,7 @@ def test_generate_workbook_contents(settings):
     assert [note.cell(8, c).value for c in (5, 6, 7)] == ["페이지", "단가", "공급액"]
     assert [note.cell(9, c).value for c in (1, 2, 4, 5, 6, 7)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=D9*F9"]
     assert [note.cell(10, c).value for c in (2, 4, 5, 6)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
-    assert note["B9"].alignment.horizontal == "left"                      # 교재명 좌정렬
+    assert note["B9"].font.sz == 10 and note["B9"].alignment.horizontal == "left"                      # 교재명 좌정렬
     assert note["B11"].value is None and note["A14"].value == "합계"      # 5줄 틀
     assert note["D14"].value == "=SUM(D9:D13)" and note["G14"].value == "=SUM(G9:G13)"
     assert note["A16"].value.startswith("인수처 주소 : ") and note["A17"].value.startswith("인수 담당자 : ")
