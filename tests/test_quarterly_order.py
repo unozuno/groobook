@@ -283,6 +283,9 @@ def test_generate_workbook_contents(settings):
     # 납품서: 공통발주서 납품서 A~F 양식, 제품명(B)만 530px. 납품일·수령자 라벨은 A열, 값은 B열(병합 없음)
     assert (note["A3"].value, note["A5"].value) == ("납품일", "수령자")
     assert note["B3"].value == datetime(2026, 12, 22) and note["B3"].number_format == DATE_FMT and note["B5"].value == "일산"
+    assert note["A3"].border.bottom.style and note["B3"].border.bottom.style          # 3·4행 사이 줄은 A~B열만
+    assert all(getattr(note.cell(3, c).border.bottom, "style", None) is None for c in range(3, 7))
+    assert getattr(note["C5"].border.right, "style", None) is None and getattr(note["D5"].border.left, "style", None) is None   # 5행 C·D 사이 줄 없음
     assert not {"A3:B3", "B3:C3", "A5:B5"} & {str(m) for m in note.merged_cells.ranges}
     # 작업번호는 2행(E2:F2), 테두리 없음 (3행 밑줄과 분리)
     assert note["E2"].value == "0123" and note["E2"].font.sz == 20 and note["E2"].number_format == "@"

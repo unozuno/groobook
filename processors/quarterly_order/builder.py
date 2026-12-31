@@ -177,13 +177,12 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no
     # 납품일·수령자: 라벨은 A열, 값은 B열 (병합 없음)
     _set(ws, 3, 1, "납품일", font=F12B, border=BOTTOM)
     _set(ws, 3, 2, doc.due_date, font=F12B, border=BOTTOM, fmt=DATE_FMT)
-    for c in range(3, last_col + 1):
-        _set(ws, 3, c, None, border=BOTTOM)
+    # 3·4행 사이 줄은 A~B열에만 (C열부터는 없음)
 
     _set(ws, 5, 1, "수령자", font=F12B, border=BOX)
     _set(ws, 5, 2, note.sheet_label or note.campus, font=F12B, border=BOX)
-    _set(ws, 5, 3, None, border=SIDES)
-    _set(ws, 5, 4, None, border=SIDES)
+    _set(ws, 5, 3, None, border=Border(left=_THIN))     # C·D 사이 세로줄은 없음
+    _set(ws, 5, 4, None, border=Border(right=_THIN))
     _set(ws, 5, 5, "공급자", font=F12B, border=BOX)
     _set(ws, 5, 6, "그루북", font=F12B, border=BOX)
 
