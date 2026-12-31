@@ -94,9 +94,12 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
     for col, w in ORDER_WIDTHS.items():
         ws.column_dimensions[col].width = w
 
-    # 1행 제목: A~O 병합, 가운데 정렬
-    ws.merge_cells("A1:O1")
-    _set(ws, 1, 1, f"그루북 최선 {doc.quarter}분기 교재 제작 요청서", font=F20, align=CENTER)
+    # 1행 제목: A~O 를 3칸으로 나눠 가운데(I) 칸만 'N분기' 노란 배경 — A1:H1 그루북 최선(우측) · I1 N분기 · J1:O1 교재 제작 요청서(좌측)
+    ws.merge_cells("A1:H1")
+    _set(ws, 1, 1, "그루북 최선", font=F20, align=RIGHT)
+    _set(ws, 1, 9, f"{doc.quarter}분기", font=F20, fill=TITLE_FILL)
+    ws.merge_cells("J1:O1")
+    _set(ws, 1, 10, "교재 제작 요청서", font=F20, align=LEFT)
 
     # 작업번호 (문자열, 앞자리 0 보존)
     ws.merge_cells("N2:O2")
@@ -110,8 +113,7 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
         _set(ws, r, 2, label, font=F12B)
         if fmt:                       # 긴 날짜(요일까지)는 칸을 넘치면 ### 로 보이므로 C:E 를 병합해 넓힌다
             ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=5)
-        else:                         # 납품학원·포장: C:O 병합 후 가운데 정렬
-            ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=15)
+        else:                         # 납품학원·포장: 접수일자·납기일자처럼 칸 안에서 가운데 정렬
             align = CENTER
         _set(ws, r, 3, value or None, font=F12B, align=align, fmt=fmt)
 
@@ -176,9 +178,8 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no
     ws.merge_cells("A3:B3")
     _set(ws, 3, 1, "납품일", font=F12B, border=BOTTOM)
     _set(ws, 3, 2, None, border=BOTTOM)
-    _set(ws, 3, 3, None, border=BOTTOM)
-    ws.merge_cells("D3:E3")
-    _set(ws, 3, 4, doc.due_date, font=F12B, border=BOTTOM, fmt=DATE_FMT)
+    ws.merge_cells("C3:D3")
+    _set(ws, 3, 3, doc.due_date, font=F12B, border=BOTTOM, fmt=DATE_FMT)
     for c in (5, 6, 7):
         _set(ws, 3, c, None, border=BOTTOM)
 

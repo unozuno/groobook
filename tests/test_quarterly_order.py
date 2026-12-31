@@ -257,16 +257,18 @@ def test_generate_workbook_contents(settings):
 
     ws = wb["발주서"]
     merged = {str(m) for m in ws.merged_cells.ranges}
-    # 제목: 연도 없이 A~O 한 칸 병합, 20pt, 가운데 정렬
-    assert "A1:O1" in merged and ws["A1"].value == "그루북 최선 1분기 교재 제작 요청서"
-    assert ws["A1"].font.sz == 20 and ws["A1"].alignment.horizontal == "center"
+    # 제목: 연도 없이 A~O 세 칸 — A1:H1 그루북 최선 | I1 1분기(노란 배경) | J1:O1 교재 제작 요청서, 모두 20pt
+    assert {"A1:H1", "J1:O1"} <= merged
+    assert (ws["A1"].value, ws["I1"].value, ws["J1"].value) == ("그루북 최선", "1분기", "교재 제작 요청서")
+    assert ws["I1"].fill.fgColor.rgb.endswith("FFFF00") and ws["A1"].fill.fill_type is None
+    assert all(ws[c].font.sz == 20 for c in ("A1", "I1", "J1"))
     assert ws["N2"].value == "0123" and ws["N2"].font.sz == 20 and ws["N2"].number_format == "@" and "N2:O2" in merged
     assert ws["C2"].value == datetime(2026, 12, 18) and ws["C3"].value == datetime(2026, 12, 22)
     # 날짜는 공통발주서와 같은 '자세한 날짜' 서식(요일 포함)이고, 길어서 ### 가 되지 않도록 C:E 를 병합한다
     assert ws["C2"].number_format == DATE_FMT and ws["C3"].number_format == DATE_FMT
     assert {"C2:E2", "C3:E3"} <= merged
     assert ws["C4"].value == "송파, 일산" and ws["C5"].value == "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
-    assert {"C4:O4", "C5:O5"} <= merged and ws["C4"].alignment.horizontal == "center" and ws["C5"].alignment.horizontal == "center"
+    assert ws["C4"].alignment.horizontal == "center" and ws["C5"].alignment.horizontal == "center"
     assert [ws.cell(7, c).value for c in (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15)] == [
         "NO", "규격", "제본", "내지", "표지", "코팅", "교재명", "발주수량", "1도", "청간지", "4도", "페이지합계", "덩이수"]
     # 교재정보 NO 오름차순(발주 엑셀 순서와 무관), 분원 합산, 등록된 교재명. A열은 NO
@@ -279,12 +281,12 @@ def test_generate_workbook_contents(settings):
 
     note = wb["납품서_일산"]
     # 납품서: 공통발주서 납품서 양식 + 제품명 B:C 병합(≈560px) → A~G열 (머리글 7~8행, 첫 품목 9행)
-    assert note["D3"].value == datetime(2026, 12, 22) and note["D3"].number_format == DATE_FMT and note["C5"].value == "일산"
+    assert note["C3"].value == datetime(2026, 12, 22) and note["C3"].number_format == DATE_FMT and note["C5"].value == "일산"
     # 작업번호는 2행(F2:G2), 테두리 없음 (3행 밑줄과 분리)
     assert note["F2"].value == "0123" and note["F2"].font.sz == 20 and note["F2"].number_format == "@"
     assert note["F2"].alignment.horizontal == "center" and note["F2"].alignment.vertical == "center"
     assert note["F2"].border.bottom.style is None and note["G2"].border.bottom.style is None and note["F3"].value is None
-    assert {"A1:G1", "A3:B3", "D3:E3", "F2:G2", "A5:B5", "A7:A8", "B7:C8", "D7:D8", "E7:G7", "B9:C9"} <= {str(m) for m in note.merged_cells.ranges}
+    assert {"A1:G1", "A3:B3", "C3:D3", "F2:G2", "A5:B5", "A7:A8", "B7:C8", "D7:D8", "E7:G7", "B9:C9"} <= {str(m) for m in note.merged_cells.ranges}
     assert [note.cell(7, c).value for c in (1, 2, 4, 5)] == ["no", "제품명", "수량", "인쇄단가   (Vat 별도)"]
     assert [note.cell(8, c).value for c in (5, 6, 7)] == ["페이지", "단가", "공급액"]
     assert [note.cell(9, c).value for c in (1, 2, 4, 5, 6, 7)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=D9*F9"]
