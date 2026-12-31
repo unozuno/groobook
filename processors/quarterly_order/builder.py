@@ -111,10 +111,9 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
         r = i + 1
         _set(ws, r, 1, i, font=F12B)
         _set(ws, r, 2, label, font=F12B)
-        if fmt:                       # 긴 날짜(요일까지)는 칸을 넘치면 ### 로 보이므로 C:E 를 병합해 넓힌다
-            ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=5)
-        else:                         # 납품학원·포장: 접수일자·납기일자처럼 칸 안에서 가운데 정렬
-            align = CENTER
+        # 접수일자·납기일자(긴 날짜는 ###)·납품학원·포장 모두 C:E 병합 후 가운데 정렬
+        ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=5)
+        align = CENTER
         _set(ws, r, 3, value or None, font=F12B, align=align, fmt=fmt)
 
     h = ORDER_HEADER_ROW

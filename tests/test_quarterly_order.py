@@ -268,7 +268,7 @@ def test_generate_workbook_contents(settings):
     assert ws["C2"].number_format == DATE_FMT and ws["C3"].number_format == DATE_FMT
     assert {"C2:E2", "C3:E3"} <= merged
     assert ws["C4"].value == "송파, 일산" and ws["C5"].value == "댐지포장(답지 OPP포장 / 중철교재 박스포장)"
-    assert ws["C4"].alignment.horizontal == "center" and ws["C5"].alignment.horizontal == "center"
+    assert {"C4:E4", "C5:E5"} <= merged and ws["C4"].alignment.horizontal == "center" and ws["C5"].alignment.horizontal == "center"
     assert [ws.cell(7, c).value for c in (1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15)] == [
         "NO", "규격", "제본", "내지", "표지", "코팅", "교재명", "발주수량", "1도", "청간지", "4도", "페이지합계", "덩이수"]
     # 교재정보 NO 오름차순(발주 엑셀 순서와 무관), 분원 합산, 등록된 교재명. A열은 NO
