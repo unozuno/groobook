@@ -291,21 +291,21 @@ def test_generate_workbook_contents(settings):
     assert note["E2"].value == "0123" and note["E2"].font.sz == 20 and note["E2"].number_format == "@"
     assert note["E2"].alignment.horizontal == "center" and note["E2"].alignment.vertical == "center"
     assert note["E2"].border.bottom.style is None and note["F2"].border.bottom.style is None and note["E3"].value is None
-    assert {"A1:F1", "E2:F2", "A7:A8", "B7:B8", "C7:C8", "D7:F7"} <= {str(m) for m in note.merged_cells.ranges}
-    assert [note.cell(7, c).value for c in (1, 2, 3, 4)] == ["no", "제품명", "수량", "인쇄단가   (Vat 별도)"]
-    assert [note.cell(8, c).value for c in (4, 5, 6)] == ["페이지", "단가", "공급액"]
-    assert [note.cell(9, c).value for c in range(1, 7)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=C9*E9"]
-    assert [note.cell(10, c).value for c in range(2, 6)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
-    assert note["B9"].font.sz == 10 and note["B9"].alignment.horizontal == "left"                      # 교재명 좌정렬
-    assert note["B11"].value is None and note["A14"].value == "합계"      # 5줄 틀
-    assert note["C14"].value == "=SUM(C9:C13)" and note["F14"].value == "=SUM(F9:F13)"
-    assert note["A16"].value.startswith("인수처 주소 : ") and note["A17"].value.startswith("인수 담당자 : ")
-    assert note["E17"].value == "서명"
-    assert {c: note.column_dimensions[c].width for c in "ABCDEF"} == {"A": 8.5, "B": 75, "C": 17.1, "D": 17.1, "E": 17.1, "F": 17.1}   # B = 530px
-    assert note["A1"].font.sz == 24 and note.row_dimensions[2].height == 33 and note.row_dimensions[9].height == 30
+    assert {"A1:F1", "E2:F2"} <= {str(m) for m in note.merged_cells.ranges}
+    assert not any(str(m).startswith(("A7", "D7")) for m in note.merged_cells.ranges)       # 머리글은 병합 없는 한 줄
+    assert [note.cell(7, c).value for c in range(1, 7)] == ["no", "제품명", "수량", "페이지", "단가", "공급액"]
+    assert [note.cell(8, c).value for c in range(1, 7)] == [1, "E4 Heracules Winter Coach", 5, 96, 96 * 37 + 1000, "=C8*E8"]
+    assert [note.cell(9, c).value for c in range(2, 6)] == ["Voca Smart", 20, 464, 464 * 36 + 1200]
+    assert note["B8"].font.sz == 10 and note["B8"].alignment.horizontal == "left"                      # 교재명 좌정렬
+    assert note["B10"].value is None and note["A13"].value == "합계"      # 5줄 틀
+    assert note["C13"].value == "=SUM(C8:C12)" and note["F13"].value == "=SUM(F8:F12)"
+    assert note["A15"].value.startswith("인수처 주소 : ") and note["A16"].value.startswith("인수 담당자 : ")
+    assert note["E16"].value == "서명"
+    assert {c: note.column_dimensions[c].width for c in "ABCDEF"} == {"A": 7.25, "B": 43.85, "C": 11.6, "D": 11.6, "E": 11.6, "F": 17}
+    assert note["A1"].font.sz == 24 and note.row_dimensions[2].height == 33 and note.row_dimensions[8].height == 30
 
     cached = load_workbook(BytesIO(xlsx), data_only=True)
-    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산"]["F9"].value == 5 * (96 * 37 + 1000)
+    assert cached["발주서"]["J11"].value == 43 and cached["납품서_일산"]["F8"].value == 5 * (96 * 37 + 1000)
 
 
 def test_generate_uses_typed_price_and_book_map(settings):
@@ -313,7 +313,7 @@ def test_generate_uses_typed_price_and_book_map(settings):
     req = _req(rows, book_map={"Essay Workbok 4E": "Essay Workbook 4E"}, prices={"Essay Workbook 4E": "5,000", "표에 없는 규격": 1234})
     wb = load_workbook(BytesIO(service.generate(req, settings)[0]))
     note = wb["납품서_송파"]
-    assert [(note.cell(r, 2).value, note.cell(r, 5).value) for r in (9, 10)] == [("Essay Workbook 4E", 5000), ("표에 없는 규격", 1234)]
+    assert [(note.cell(r, 2).value, note.cell(r, 5).value) for r in (8, 9)] == [("Essay Workbook 4E", 5000), ("표에 없는 규격", 1234)]
     assert wb["발주서"]["I8"].value == "Essay Workbook 4E"
 
 
@@ -350,7 +350,7 @@ def test_many_books_grow_delivery_rows(settings):
     s = validate_settings(s)
     wb = load_workbook(BytesIO(service.generate(_req([("송파", f"교재 {i}", i + 1) for i in range(12)]), s)[0]))
     note = wb["납품서_송파"]
-    assert note["A21"].value == "합계" and note["C21"].value == "=SUM(C9:C20)"
+    assert note["A20"].value == "합계" and note["C20"].value == "=SUM(C8:C19)"
 
 
 # ───────── API ─────────
@@ -412,8 +412,8 @@ def test_initial_kind_fixes_campus_and_lists_every_book_in_settings_order(settin
     assert wb["발주서"]["C4"].value == "최선전분원"                    # 브라우저 값과 무관하게 고정
     note = wb["납품서_송파"]
     names = [b["name"] for b in settings["quarterly_slots"][0]["books"]]
-    assert [note.cell(9 + i, 2).value for i in range(len(names))] == names     # 설정(교재정보) 순서, 전 교재
-    by = {note.cell(r, 2).value: r for r in range(9, 9 + len(names))}
+    assert [note.cell(8 + i, 2).value for i in range(len(names))] == names     # 설정(교재정보) 순서, 전 교재
+    by = {note.cell(r, 2).value: r for r in range(8, 8 + len(names))}
     ordered, unordered = by["Voca Smart"], by["E4 Heracules Winter Coach"]
     assert note.cell(ordered, 3).value == 20 and note.cell(ordered, 6).value == f"=C{ordered}*E{ordered}"
     # 주문 없는 교재: 수량·공급액 칸은 완전 공란, 페이지·단가는 그대로
@@ -427,4 +427,4 @@ def test_initial_kind_does_not_require_price_for_unordered_book(settings):
     rows = [("송파", "Voca Smart", 20)]
     xlsx, _ = service.generate(_req(rows, kind="initial"), settings)       # '표에 없는 규격' 단가 없음 → 오류 아님
     note = load_workbook(BytesIO(xlsx))["납품서_송파"]
-    assert note["C14"].value == "=SUM(C9:C13)" and note.cell(13, 2).value == "표에 없는 규격" and note.cell(13, 5).value is None
+    assert note["C13"].value == "=SUM(C8:C12)" and note.cell(12, 2).value == "표에 없는 규격" and note.cell(12, 5).value is None

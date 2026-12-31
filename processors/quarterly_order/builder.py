@@ -15,7 +15,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from processors.order_form.naming import sanitize_sheet_name, unique_sheet_name
 from processors.order_form.xlsx_builder import (
     BOTTOM, BOX, CENTER, DATE_FMT, DCOL_AMOUNT, DCOL_NAME, DCOL_NO, DCOL_PAGES, DCOL_PRICE, DCOL_QTY,
-    DELIV_FIRST_ITEM_ROW, F20, F24, GREEN, LEFT, NUM_FMT, RIGHT, ROW_H, SIDES, TEXT_FMT,
+    F20, F24, GREEN, LEFT, NUM_FMT, RIGHT, ROW_H, SIDES, TEXT_FMT,
     _DOUBLE, _job_no_value, _outline_medium, _page_setup, _set, delivery_row_count, workbook_bytes,
 )
 
@@ -35,8 +35,9 @@ ORDER_FIRST_ROW = 8
 TITLE_FILL = PatternFill("solid", fgColor="FFFF00")     # 제목의 'N분기' 칸 배경 (노란색)
 ORDER_WIDTHS = {"A": 5.33, "B": 10.83, "C": 10.83, "D": 19.41, "E": 10.83, "F": 12.0, "G": 10.83, "H": 10.83,
                 "I": 47.0, "J": 12.5, "K": 12.5, "L": 12.5, "M": 12.5, "N": 12.5, "O": 8.66}
-# 납품서: 공통발주서 납품서와 같은 A~F 열, 제품명(B)만 530px (= (530-5)/7 ≈ 75). 납품일·수령자 라벨은 A열, 값은 B열
-DELIV_WIDTHS = {"A": 8.5, "B": 75, "C": 17.1, "D": 17.1, "E": 17.1, "F": 17.1, "G": 9}
+# 납품서: A~F 열 (엑셀 열 너비). 납품일·수령자 라벨은 A열, 값은 B열. 머리글은 7행 한 줄, 첫 품목 8행
+DELIV_WIDTHS = {"A": 7.25, "B": 43.85, "C": 11.6, "D": 11.6, "E": 11.6, "F": 17}
+DELIV_HEADER_ROW, DELIV_FIRST_ROW = 7, 8
 QC_NO, QC_NAME, QC_QTY, QC_PAGES, QC_PRICE, QC_AMOUNT = 1, 2, 3, 4, 5, 6
 # 발주서 표의 글자 열: (열 번호, 교재 dict 키)
 _TEXT_COLS = ((2, "size"), (3, "binding"), (4, "inner_paper"), (5, "inner_print"),
@@ -85,7 +86,7 @@ def order_total_row(n_lines: int) -> int:
 
 
 def delivery_total_row(n_lines: int) -> int:
-    return DELIV_FIRST_ITEM_ROW + delivery_row_count(n_lines)
+    return DELIV_FIRST_ROW + delivery_row_count(n_lines)
 
 
 # ───────── 발주서 ─────────
@@ -161,7 +162,7 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
 # ───────── 납품서 ─────────
 
 def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no: bool = True) -> None:
-    """공통발주서 납품서와 같은 A~F 양식이되 제품명 열(B)만 530px 로 넓힌다.
+    """공통발주서 납품서와 같은 A~F 양식 (열 너비는 분기발주서 전용, 머리글은 한 줄).
     include_job_no=False 는 견적서 파일에 붙일 때."""
     for col, w in DELIV_WIDTHS.items():
         ws.column_dimensions[col].width = w
@@ -188,17 +189,11 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no
 
     _set(ws, 6, 1, "아래와 같이 납품합니다.", font=F12B, align=LEFT)
 
-    for rng in ("A7:A8", "B7:B8", "C7:C8", "D7:F7"):
-        ws.merge_cells(rng)
-    for r in (7, 8):
-        for c in range(1, last_col + 1):
-            _set(ws, r, c, None, font=F12B, border=BOX)
-    for ref, text in (("A7", "no"), ("B7", "제품명"), ("C7", "수량"), ("D7", "인쇄단가   (Vat 별도)"),
-                      ("D8", "페이지"), ("E8", "단가"), ("F8", "공급액")):
-        ws[ref].value = text
+    for c, text in enumerate(("no", "제품명", "수량", "페이지", "단가", "공급액"), start=1):   # 머리글 한 줄 (7행)
+        _set(ws, DELIV_HEADER_ROW, c, text, font=F12B, border=BOX)
 
     n = delivery_row_count(len(note.lines))
-    first = DELIV_FIRST_ITEM_ROW
+    first = DELIV_FIRST_ROW
     last = first + n - 1
     for idx in range(n):
         r = first + idx
@@ -219,15 +214,14 @@ def write_delivery_sheet(ws, doc: QuarterlyDoc, note: CampusNote, include_job_no
     _set(ws, t, QC_PRICE, None, font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
     _set(ws, t, QC_AMOUNT, f"=SUM(F{first}:F{last})", font=F12B, align=RIGHT, border=BOX, fmt=NUM_FMT)
 
-    _outline_medium(ws, 7, QC_NO, t, last_col)
-    # 머리글(8행)과 첫 품목(9행) 사이는 이중선 (no·제품명·수량은 7~8행 병합이라 7행에도 지정)
+    _outline_medium(ws, DELIV_HEADER_ROW, QC_NO, t, last_col)
+    # 머리글(7행)과 첫 품목(8행) 사이는 이중선
     for c in range(QC_NO, last_col + 1):
-        c8, c9 = ws.cell(row=8, column=c), ws.cell(row=9, column=c)
-        for cell in ((ws.cell(row=7, column=c), c8) if c <= QC_QTY else (c8,)):
-            bd = cell.border
-            cell.border = Border(left=bd.left, right=bd.right, top=bd.top, bottom=_DOUBLE)
-        bd = c9.border
-        c9.border = Border(left=bd.left, right=bd.right, top=_DOUBLE, bottom=bd.bottom)
+        head, body = ws.cell(row=DELIV_HEADER_ROW, column=c), ws.cell(row=DELIV_FIRST_ROW, column=c)
+        bd = head.border
+        head.border = Border(left=bd.left, right=bd.right, top=bd.top, bottom=_DOUBLE)
+        bd = body.border
+        body.border = Border(left=bd.left, right=bd.right, top=_DOUBLE, bottom=bd.bottom)
 
     addr_row = t + 2
     _set(ws, addr_row, 1, f"인수처 주소 : {note.address or ''}".rstrip(), font=F12B, align=LEFT)
