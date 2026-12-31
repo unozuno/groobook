@@ -95,11 +95,11 @@ def write_order_sheet(ws, doc: QuarterlyDoc) -> None:
         ws.column_dimensions[col].width = w
 
     # 1행 제목: A~O 를 3칸으로 나눠 가운데(I) 칸만 'N분기' 노란 배경 — A1:H1 그루북 최선(우측) · I1 N분기 · J1:O1 교재 제작 요청서(좌측)
-    ws.merge_cells("A1:H1")
+    ws.merge_cells("A1:G1")
     _set(ws, 1, 1, "그루북 최선", font=F20, align=RIGHT)
-    _set(ws, 1, 9, f"{doc.quarter}분기", font=F20, fill=TITLE_FILL)
-    ws.merge_cells("J1:O1")
-    _set(ws, 1, 10, "교재 제작 요청서", font=F20, align=LEFT)
+    _set(ws, 1, 8, f"{doc.quarter}분기", font=F20, fill=TITLE_FILL)
+    ws.merge_cells("I1:O1")
+    _set(ws, 1, 9, "교재 제작 요청서", font=F20, align=LEFT)
 
     # 작업번호 (문자열, 앞자리 0 보존)
     ws.merge_cells("N2:O2")

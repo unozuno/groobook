@@ -257,11 +257,11 @@ def test_generate_workbook_contents(settings):
 
     ws = wb["발주서"]
     merged = {str(m) for m in ws.merged_cells.ranges}
-    # 제목: 연도 없이 A~O 세 칸 — A1:H1 그루북 최선 | I1 1분기(노란 배경) | J1:O1 교재 제작 요청서, 모두 20pt
-    assert {"A1:H1", "J1:O1"} <= merged
-    assert (ws["A1"].value, ws["I1"].value, ws["J1"].value) == ("그루북 최선", "1분기", "교재 제작 요청서")
-    assert ws["I1"].fill.fgColor.rgb.endswith("FFFF00") and ws["A1"].fill.fill_type is None
-    assert all(ws[c].font.sz == 20 for c in ("A1", "I1", "J1"))
+    # 제목: 연도 없이 A~O 세 칸 — A1:G1 그루북 최선 | H1 1분기(노란 배경) | I1:O1 교재 제작 요청서, 모두 20pt
+    assert {"A1:G1", "I1:O1"} <= merged
+    assert (ws["A1"].value, ws["H1"].value, ws["I1"].value) == ("그루북 최선", "1분기", "교재 제작 요청서")
+    assert ws["H1"].fill.fgColor.rgb.endswith("FFFF00") and ws["A1"].fill.fill_type is None
+    assert all(ws[c].font.sz == 20 for c in ("A1", "H1", "I1"))
     assert ws["N2"].value == "0123" and ws["N2"].font.sz == 20 and ws["N2"].number_format == "@" and "N2:O2" in merged
     assert ws["C2"].value == datetime(2026, 12, 18) and ws["C3"].value == datetime(2026, 12, 22)
     # 날짜는 공통발주서와 같은 '자세한 날짜' 서식(요일 포함)이고, 길어서 ### 가 되지 않도록 C:E 를 병합한다
